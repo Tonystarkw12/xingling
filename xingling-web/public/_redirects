@@ -1,1 +1,25 @@
-/*    /index.html   200
+# Cloudflare Pages 路由规则
+#
+# 【为什么不用 `/*  /index.html  200` 通配兜底】
+# Pages 对未匹配路径默认回退到 index.html（HTTP 200）。若某个 /assets/ 资源
+# 在边缘节点尚未同步，发版传播窗口内它会被当成 SPA 路由，返回 index.html；
+# 浏览器因 MIME 不符拒绝这份「HTML 冒充 CSS/JS」的响应，页面变成无样式空白页。
+# 更糟的是该响应会继承 /assets/* 的长期缓存头，被浏览器钉死在本地缓存里
+# 最长一年 —— 之后即使修好也无法自愈。
+#
+# 【现在的做法】
+# 1. 部署 404.html：未匹配的路径由 Pages 原生返回 404 状态码 + 404.html，
+#    不再有任何 HTML 冒充资源的情况。
+# 2. 客户端路由（SPA）改为逐条显式声明，代理到根文档 `/`。
+#    注意目标必须写 `/` 而不是 `/index.html`：Pages 会把显式的 /index.html
+#    规范化成 `/`，从而发出 308 跳转，破坏客户端路由。
+# 3. 后续新增前端路由时，务必在这里补一条对应规则。
+
+/volumes            /            200
+/read/*             /            200
+/characters         /            200
+/world              /            200
+/timeline           /            200
+/otherworld         /            200
+/otherworld/read/*  /            200
+/downloads          /            200

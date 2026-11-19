@@ -1,6 +1,6 @@
 import { m } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { BookOpen, Users, Globe, Clock, Sparkles, ExternalLink, Key, Compass, Radio } from 'lucide-react';
+import { BookOpen, Users, Globe, Clock, Sparkles, ExternalLink, Key, Compass, Radio, Download } from 'lucide-react';
 import { SpotlightCard } from '../ui/SpotlightCard';
 import { DecryptedText } from '../ui/DecryptedText';
 import { ShinyText } from '../ui/ShinyText';
@@ -66,7 +66,7 @@ export function Home() {
         initial={{ opacity: 0, y: 25 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.4, duration: 0.8 }}
-        className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl w-full mb-12 relative z-10"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 max-w-5xl w-full mb-12 relative z-10"
       >
         {/* Card 1: Read */}
         <Link
@@ -83,9 +83,9 @@ export function Home() {
             <div className="w-14 h-14 rounded-2xl bg-nebula-500/15 border border-nebula-500/30 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-nebula-500/25 transition-all duration-300 shadow-inner">
               <BookOpen className="w-7 h-7 text-nebula-400 group-hover:text-nebula-300 transition-colors" />
             </div>
-            <span className="text-text-primary font-bold text-lg mb-1">开始阅读</span>
-            <span className="text-text-secondary text-xs">十六卷正文 · 全本畅读</span>
-            <span className="mt-3 text-[11px] font-mono px-2 py-0.5 rounded-full bg-nebula-500/10 text-nebula-300 border border-nebula-500/20">
+            <span className="block text-text-primary font-bold text-lg mb-1">开始阅读</span>
+            <span className="block text-text-secondary text-xs">十六卷正文 · 全本畅读</span>
+            <span className="mt-3 inline-block whitespace-nowrap text-[11px] font-mono px-2 py-0.5 rounded-full bg-nebula-500/10 text-nebula-300 border border-nebula-500/20">
               VOLUMES 1-16
             </span>
           </SpotlightCard>
@@ -106,9 +106,9 @@ export function Home() {
             <div className="w-14 h-14 rounded-2xl bg-star-500/15 border border-star-500/30 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-star-500/25 transition-all duration-300 shadow-inner">
               <Users className="w-7 h-7 text-star-400 group-hover:text-star-300 transition-colors" />
             </div>
-            <span className="text-text-primary font-bold text-lg mb-1">人物图鉴</span>
-            <span className="text-text-secondary text-xs">角色百科 · 关系图谱</span>
-            <span className="mt-3 text-[11px] font-mono px-2 py-0.5 rounded-full bg-star-500/10 text-star-300 border border-star-500/20">
+            <span className="block text-text-primary font-bold text-lg mb-1">人物图鉴</span>
+            <span className="block text-text-secondary text-xs">角色百科 · 关系图谱</span>
+            <span className="mt-3 inline-block whitespace-nowrap text-[11px] font-mono px-2 py-0.5 rounded-full bg-star-500/10 text-star-300 border border-star-500/20">
               CHARACTERS
             </span>
           </SpotlightCard>
@@ -129,9 +129,9 @@ export function Home() {
             <div className="w-14 h-14 rounded-2xl bg-aurora-500/15 border border-aurora-500/30 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-aurora-500/25 transition-all duration-300 shadow-inner">
               <Globe className="w-7 h-7 text-aurora-400 group-hover:text-aurora-300 transition-colors" />
             </div>
-            <span className="text-text-primary font-bold text-lg mb-1">世界观</span>
-            <span className="text-text-secondary text-xs">星系架构 · 权能体系</span>
-            <span className="mt-3 text-[11px] font-mono px-2 py-0.5 rounded-full bg-aurora-500/10 text-aurora-300 border border-aurora-500/20">
+            <span className="block text-text-primary font-bold text-lg mb-1">世界观</span>
+            <span className="block text-text-secondary text-xs">星系架构 · 权能体系</span>
+            <span className="mt-3 inline-block whitespace-nowrap text-[11px] font-mono px-2 py-0.5 rounded-full bg-aurora-500/10 text-aurora-300 border border-aurora-500/20">
               WORLD ENCYCLOPEDIA
             </span>
           </SpotlightCard>
@@ -152,10 +152,33 @@ export function Home() {
             <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-amber-500/25 transition-all duration-300 shadow-inner">
               <Clock className="w-7 h-7 text-amber-400 group-hover:text-amber-300 transition-colors" />
             </div>
-            <span className="text-text-primary font-bold text-lg mb-1">时间线</span>
-            <span className="text-text-secondary text-xs">千年编年史 · 历史事件</span>
-            <span className="mt-3 text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
+            <span className="block text-text-primary font-bold text-lg mb-1">时间线</span>
+            <span className="block text-text-secondary text-xs">千年编年史 · 历史事件</span>
+            <span className="mt-3 inline-block whitespace-nowrap text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
               CHRONOLOGY
+            </span>
+          </SpotlightCard>
+        </Link>
+
+        {/* Card 5: Downloads */}
+        <Link
+          to="/downloads"
+          className="group block"
+          onClick={() => {
+            sfx.playClick();
+          }}
+        >
+          <SpotlightCard
+            spotlightColor="rgba(96, 165, 250, 0.25)"
+            className="h-full p-6 flex flex-col items-center text-center border-cosmic-600/40 hover:border-star-400/60"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-star-500/15 border border-star-500/30 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-star-500/25 transition-all duration-300 shadow-inner">
+              <Download className="w-7 h-7 text-star-400 group-hover:text-star-300 transition-colors" />
+            </div>
+            <span className="block text-text-primary font-bold text-lg mb-1">客户端下载</span>
+            <span className="block text-text-secondary text-xs">四端安装包 · 离线游玩</span>
+            <span className="mt-3 inline-block whitespace-nowrap text-[11px] font-mono px-2 py-0.5 rounded-full bg-star-500/10 text-star-300 border border-star-500/20">
+              DOWNLOADS
             </span>
           </SpotlightCard>
         </Link>
@@ -342,9 +365,14 @@ export function Home() {
           </a>
         </div>
 
-        <p className="mt-3 text-text-secondary/80 text-[11px]">
-          GitHub Releases 提供 Android、Windows、macOS、Linux 多端安装包
-        </p>
+        <Link
+          to="/downloads"
+          onClick={() => sfx.playClick()}
+          className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-text-secondary/80 hover:text-star-300 transition-colors"
+        >
+          <Download className="w-3 h-3" />
+          <span>Android、Windows、macOS、Linux 多端安装包 · 前往下载</span>
+        </Link>
       </m.div>
     </div>
   );

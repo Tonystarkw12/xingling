@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>404 — 星灵 Star Spirit</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>" />
+    <style>
+      /* 自包含样式：不引用任何带哈希的构建产物，避免 404 页面自身成为缓存陷阱 */
+      :root {
+        color-scheme: dark;
+        --bg: #0a0e27;
+        --panel: #0f1535;
+        --border: #252b6e;
+        --primary: #e2e8f0;
+        --secondary: #94a3b8;
+        --nebula: #a78bfa;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: radial-gradient(circle at 50% 20%, #1a1f4e 0%, var(--bg) 70%);
+        color: var(--primary);
+        font-family: 'Noto Serif SC', 'Songti SC', serif;
+      }
+      .panel {
+        max-width: 520px;
+        width: 100%;
+        text-align: center;
+        padding: 48px 32px;
+        border-radius: 24px;
+        background: rgba(15, 21, 53, 0.85);
+        border: 1px solid var(--border);
+        box-shadow: 0 24px 60px rgba(10, 14, 39, 0.6);
+      }
+      .code {
+        font-size: 64px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        background: linear-gradient(120deg, var(--nebula), #60a5fa);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      h1 {
+        margin: 12px 0 8px;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 28px;
+        font-size: 14px;
+        line-height: 1.8;
+        color: var(--secondary);
+      }
+      a {
+        display: inline-block;
+        padding: 12px 28px;
+        border-radius: 12px;
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+        background: linear-gradient(90deg, #8b5cf6, #60a5fa);
+        box-shadow: 0 10px 24px rgba(139, 92, 246, 0.3);
+        transition: transform 0.2s ease;
+      }
+      a:hover {
+        transform: scale(1.05);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="panel">
+      <div class="code">404</div>
+      <h1>信号丢失</h1>
+      <p>
+        你所寻找的坐标不存在于已知星域。<br />
+        也许它属于拉尼亚星云彼方的某个未记录的星系。
+      </p>
+      <a href="/">返回星灵主站</a>
+    </main>
+  </body>
+</html>

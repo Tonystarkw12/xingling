@@ -16,11 +16,16 @@ import {
   Globe,
   Star,
   ChevronRight,
+  Film,
+  Download,
 } from 'lucide-react';
 import { SpotlightCard } from '../ui/SpotlightCard';
 import { ShinyText } from '../ui/ShinyText';
 import { DecryptedText } from '../ui/DecryptedText';
 import { BlurText } from '../ui/BlurText';
+import { PromoVideo } from '../ui/PromoVideo';
+import { otherworldPromo } from '../../data/downloads';
+import { formatBytes } from '../../utils/format';
 import { sfx } from '../../utils/sfx';
 
 export function OtherworldOverview() {
@@ -223,6 +228,43 @@ export function OtherworldOverview() {
             <span>{isStarted ? '继续深空航程' : '踏上深空孤航'}</span>
           </button>
         </div>
+      </m.div>
+
+      {/* 官方动态有声短片 */}
+      <m.div
+        initial={{ opacity: 0, y: 25 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3, duration: 0.8 }}
+        className="mb-12"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1.5">
+              <Film className="w-5 h-5 text-star-400" />
+              <h2 className="text-lg md:text-xl font-bold text-text-primary">官方动态有声短片</h2>
+            </div>
+            <p className="text-xs text-text-secondary max-w-2xl leading-relaxed">
+              艾丝特驾驶阿波罗号穿越拉尼亚星云的九分钟影像。声音收录了引擎低鸣、罗素的合成人声与深空静默——完整呈现这段孤航的声音设计。
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] font-mono text-text-secondary">
+            <span className="px-2 py-0.5 rounded-full bg-cosmic-800/60 border border-cosmic-600/40">
+              {Math.floor(otherworldPromo.durationSeconds / 60)}分
+              {String(otherworldPromo.durationSeconds % 60).padStart(2, '0')}秒
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-cosmic-800/60 border border-cosmic-600/40">
+              {formatBytes(otherworldPromo.sizeBytes)}
+            </span>
+          </div>
+        </div>
+
+        <PromoVideo
+          src={otherworldPromo.src}
+          poster={otherworldPromo.poster}
+          title={otherworldPromo.title}
+          subtitle={otherworldPromo.subtitle}
+          loop={false}
+        />
       </m.div>
 
       {/* Navigation Tabs */}
@@ -447,6 +489,15 @@ export function OtherworldOverview() {
           >
             <Clock className="w-3.5 h-3.5 text-amber-400" />
             <span>星灵编年史</span>
+          </Link>
+          <span>·</span>
+          <Link
+            to="/downloads"
+            onClick={() => sfx.playClick()}
+            className="hover:text-text-primary transition-colors flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-nebula-400" />
+            <span>客户端下载</span>
           </Link>
         </div>
 

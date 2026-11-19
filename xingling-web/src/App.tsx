@@ -12,6 +12,7 @@ import { WorldView } from './components/pages/WorldView';
 import { Timeline } from './components/pages/Timeline';
 import { OtherworldOverview } from './components/pages/OtherworldOverview';
 import { OtherworldReader } from './components/pages/OtherworldReader';
+import { Downloads } from './components/pages/Downloads';
 
 function App() {
   return (
@@ -31,6 +32,7 @@ function App() {
             <Route path="/timeline" element={<Timeline />} />
             <Route path="/otherworld" element={<OtherworldOverview />} />
             <Route path="/otherworld/read/:chapterIndex" element={<OtherworldReader />} />
+            <Route path="/downloads" element={<Downloads />} />
           </Routes>
         </BrowserRouter>
       </MotionConfig>

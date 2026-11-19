@@ -34,5 +34,11 @@ bun.lock
 # Build
 *.tsbuildinfo
 
+# 客户端安装包与宣传片原始文件（合计约 660 MB）
+# 这些文件体积超过 Cloudflare Pages 单文件 25 MiB 上限，
+# 已上传至 Cloudflare R2 并由 dl.xingling.201014.xyz 分发，仓库不再保留副本。
+clients/
+境界彼方_动态有声短片.mp4
+
 # OS
 Thumbs.db

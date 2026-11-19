@@ -1,11 +1,31 @@
-# Vite 产物带内容哈希，可长期强缓存
+# Vite 产物带内容哈希，正常可长期强缓存。
+# 但这里改用 no-cache（本地仍会存储，但每次使用前必须回源校验）：
+# 目的是让浏览器与 Cloudflare 边缘都无法长期钉死一份「HTML 冒充 CSS/JS」的
+# 坏缓存条目。内容哈希保证回源只会得到 304，几乎不消耗带宽。
+#
+# 注意：若将来某个资源 URL 已被污染且无法清除（例如边缘缓存了 SPA fallback），
+# 不要试图修改本规则 —— 应当递增 vite.config.ts 中的 build.assetsDir 版本号，
+# 用全新的 URL 空间整体脱离污染缓存。
+/assets-v2/*
+  Cache-Control: public, no-cache
+
+# 兼容旧命名空间的引用（同样要求回源校验）
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, no-cache
 
 # 视频文件名固定但内容可能被替换，缓存一天
 /videos/*
   Cache-Control: public, max-age=86400
   Accept-Ranges: bytes
+
+# 背景音乐同理
+/audio/*
+  Cache-Control: public, max-age=86400
+  Accept-Ranges: bytes
+
+# 404 页面绝不可缓存，避免误伤后续发版
+/404.html
+  Cache-Control: no-store
 
 # index.html 不缓存，保证发版即时生效
 /index.html

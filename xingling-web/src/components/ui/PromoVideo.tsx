@@ -8,6 +8,8 @@ interface PromoVideoProps {
   title?: string;
   subtitle?: string;
   className?: string;
+  /** 是否循环播放。短宣传片用 true，长短片用 false。 */
+  loop?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function PromoVideo({
   title = '星灵宣传片',
   subtitle = 'THE HOLY EMPEROR WAR',
   className = '',
+  loop = true,
 }: PromoVideoProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -104,7 +107,7 @@ export function PromoVideo({
           poster={poster}
           preload="none"
           playsInline
-          loop
+          loop={loop}
           muted={muted}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
