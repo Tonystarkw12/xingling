@@ -4,6 +4,12 @@
  */
 import Phaser from 'phaser';
 
+interface SkillBurstOptions {
+  isIce: boolean;
+  ringCount: number;
+  particleCount: number;
+}
+
 export class BattleVFX {
   private scene: Phaser.Scene;
 
@@ -484,5 +490,76 @@ export class BattleVFX {
       targets: text, alpha: 1, scaleX: 1.2, scaleY: 1.2, duration: 200,
       yoyo: true, hold: 300, onComplete: () => text.destroy(),
     });
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // LEGACY PORTED EFFECTS (from SquadBattleScene)
+  // ═══════════════════════════════════════════════════════════════
+
+  /** Ring + shard burst used by squad-battle skill cards. */
+  playSkillBurst(x: number, y: number, color: number, opts: SkillBurstOptions): void {
+    const { isIce, ringCount, particleCount } = opts;
+    for (let ringIndex = 0; ringIndex < ringCount; ringIndex++) {
+      const ring = this.scene.add.circle(x, y, 24 + ringIndex * 12, color, 0)
+        .setStrokeStyle(isIce ? 3 : 2, color, 0.9)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
+      this.scene.tweens.add({
+        targets: ring,
+        scale: isIce ? 1.8 : 2.3,
+        angle: isIce ? 90 : 0,
+        alpha: 0,
+        duration: 420 + ringIndex * 120,
+        delay: ringIndex * 70,
+        onComplete: () => ring.destroy(),
+      });
+    }
+
+    for (let i = 0; i < particleCount; i++) {
+      const angle = Math.PI * 2 * i / particleCount;
+      const shard = this.scene.add.rectangle(
+        x + Math.cos(angle) * 58,
+        y + Math.sin(angle) * 58,
+        isIce ? 3 : 5,
+        isIce ? 14 : 5,
+        color,
+        0.9,
+      ).setRotation(angle).setBlendMode(Phaser.BlendModes.ADD).setDepth(899);
+      this.scene.tweens.add({
+        targets: shard,
+        x,
+        y,
+        alpha: 0,
+        duration: 260 + i * 8,
+        onComplete: () => shard.destroy(),
+      });
+    }
+  }
+
+  /** Small flash + particle tick used for poison/burn status damage. */
+  playStatusTick(x: number, y: number, color: number): void {
+    const flash = this.scene.add.circle(x, y, 25, color, 0.9)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
+    this.scene.tweens.add({ targets: flash, scale: 2, alpha: 0, duration: 200, onComplete: () => flash.destroy() });
+
+    for (let i = 0; i < 12; i++) {
+      const angle = Math.PI * 2 * i / 12;
+      const dist = 50 + Math.random() * 30;
+      const p = this.scene.add.circle(x, y, Math.random() * 3 + 2, color, 0.9).setDepth(898);
+      this.scene.tweens.add({
+        targets: p, x: x + Math.cos(angle) * dist, y: y + Math.sin(angle) * dist,
+        alpha: 0, scale: 0.2, duration: 300 + Math.random() * 100, ease: 'Cubic.easeOut',
+        onComplete: () => p.destroy(),
+      });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const len = 20 + Math.random() * 20;
+      const spark = this.scene.add.rectangle(
+        x + Math.cos(angle) * len / 2, y + Math.sin(angle) * len / 2,
+        len, 2, color, 0.8,
+      ).setRotation(angle).setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
+      this.scene.tweens.add({ targets: spark, alpha: 0, scaleX: 0.1, duration: 200, onComplete: () => spark.destroy() });
+    }
   }
 }

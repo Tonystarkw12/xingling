@@ -4,6 +4,7 @@ import { BattleTutorial } from '../ui/BattleTutorial';
 import {
   type BattleForm,
   type CardData,
+  type CardEffect,
   type CharacterId,
   createCharacterDeck,
 } from '../data/CardDatabase';
@@ -18,6 +19,14 @@ import { loadCardUpgrades } from '../data/SaveSystem';
 import { applyCardUpgrade } from '../data/CardUpgradeSystem';
 
 type Side = 'player' | 'enemy';
+
+// Default turn durations for card-applied statuses (when no duration is given)
+const STATUS_DEFAULT_DURATION: Record<'poison' | 'burn' | 'weakness' | 'vulnerable', number> = {
+  poison: 3,
+  burn: 3,
+  weakness: 2,
+  vulnerable: 2,
+};
 
 interface Unit {
   id: string;
@@ -398,29 +407,11 @@ export class SquadBattleScene extends Phaser.Scene {
   }
 
   private applyCard(actor: Unit, target: Unit, card: CardData): void {
-    // Card-specific VFX
-    const isIce = card.owner === 'iris';
-    const isPoison = card.effects?.some((e) => e.type === 'poison');
-    const isBurn = card.effects?.some((e) => e.type === 'burn');
     const isHeal = card.type === 'skill' && card.effects?.some((e) => e.type === 'heal');
 
-    if (isIce) this.vfx.playIceEffect(target.x, target.y);
-    else if (isPoison) this.vfx.playPoisonEffect(target.x, target.y);
-    else if (isBurn) this.vfx.playFireEffect(target.x, target.y);
-    else this.createSkillEffect(card, target);
+    this.playCardVfx(actor, target, card);
 
-    if (card.damage) {
-      let multiplier = actor.owner === 'ampere' ? actor.form === 'ALE' ? 1.5 : actor.form === 'STAR' ? 2 : 1 : 1;
-      // Apply weakness (attacker deals less)
-      const weakness = actor.statuses.find((s) => s.type === 'weakness');
-      if (weakness) multiplier *= (1 - weakness.value / 100);
-      // Strength bonus
-      const strength = actor.statuses.find((s) => s.type === 'strength');
-      const strengthBonus = strength ? strength.value * strength.stacks : 0;
-      this.damageUnit(target, Math.round((card.damage + strengthBonus) * multiplier), card.artColor);
-      if (actor.form === 'ALE') actor.starEnergy = Math.min(30, actor.starEnergy + card.damage);
-      sfx.playAttack();
-    }
+    if (card.damage) this.applyCardDamage(actor, target, card);
     if (card.block) {
       target.block += card.block;
       this.vfx.playShieldEffect(target.x, target.y);
@@ -428,41 +419,80 @@ export class SquadBattleScene extends Phaser.Scene {
       sfx.playBlock();
     }
     if (isHeal) this.vfx.playHealEffect(actor.x, actor.y);
-    card.effects?.forEach((effect) => {
-      const recipient = effect.target === 'self' ? actor : target;
-      if (effect.type === 'heal') {
+    card.effects?.forEach((effect) => this.applyCardEffect(actor, target, card, effect));
+  }
+
+  // Card-specific VFX: dedicated per-element effects, generic burst otherwise
+  private playCardVfx(actor: Unit, target: Unit, card: CardData): void {
+    const isIce = card.owner === 'iris';
+    const isPoison = card.effects?.some((e) => e.type === 'poison');
+    const isBurn = card.effects?.some((e) => e.type === 'burn');
+
+    if (isIce) this.vfx.playIceEffect(target.x, target.y);
+    else if (isPoison) this.vfx.playPoisonEffect(target.x, target.y);
+    else if (isBurn) this.vfx.playFireEffect(target.x, target.y);
+    else this.createSkillEffect(card, target);
+  }
+
+  // Damage with form multiplier, strength bonus and star-energy charge
+  private applyCardDamage(actor: Unit, target: Unit, card: CardData): void {
+    const baseDamage = card.damage ?? 0;
+    let multiplier = actor.owner === 'ampere'
+      ? actor.form === 'ALE' ? 1.5 : actor.form === 'STAR' ? 2 : 1
+      : 1;
+    // Weakness (attacker deals less) and strength bonus
+    const weakness = actor.statuses.find((s) => s.type === 'weakness');
+    if (weakness) multiplier *= (1 - weakness.value / 100);
+    const strength = actor.statuses.find((s) => s.type === 'strength');
+    const strengthBonus = strength ? strength.value * strength.stacks : 0;
+    this.damageUnit(target, Math.round((baseDamage + strengthBonus) * multiplier), card.artColor);
+    if (actor.form === 'ALE') actor.starEnergy = Math.min(30, actor.starEnergy + baseDamage);
+    sfx.playAttack();
+  }
+
+  // Resolve a single card effect onto its recipient
+  private applyCardEffect(actor: Unit, target: Unit, card: CardData, effect: CardEffect): void {
+    const recipient = effect.target === 'self' ? actor : target;
+    switch (effect.type) {
+      case 'heal':
         recipient.hp = Math.min(recipient.maxHP, recipient.hp + effect.value);
         this.showFloatingText(`+${effect.value}❤`, recipient.x, recipient.y, '#4ade80');
         sfx.playHeal();
-      } else if (effect.type === 'energy') {
+        break;
+      case 'energy':
         recipient.energy = Math.min(recipient.maxEnergy + 2, recipient.energy + effect.value);
         this.vfx.playEnergyEffect(recipient.x, recipient.y);
         sfx.playEnergy();
-      } else if (effect.type === 'draw') {
+        break;
+      case 'draw':
         this.drawCards(recipient, effect.value);
-      } else if (effect.type === 'damage') {
+        break;
+      case 'damage':
         this.damageUnit(recipient, effect.value, card.artColor);
         sfx.playAttack();
-      } else if (effect.type === 'block') {
+        break;
+      case 'block':
         recipient.block += effect.value;
         this.vfx.playShieldEffect(recipient.x, recipient.y);
         sfx.playBlock();
-      } else if (effect.type === 'poison') {
-        this.applyStatus(recipient, 'poison', effect.duration ?? 3, effect.value);
-      } else if (effect.type === 'burn') {
-        this.applyStatus(recipient, 'burn', effect.duration ?? 3, effect.value);
-      } else if (effect.type === 'weakness') {
-        this.applyStatus(recipient, 'weakness', effect.duration ?? 2, effect.value);
-      } else if (effect.type === 'vulnerable') {
-        this.applyStatus(recipient, 'vulnerable', effect.duration ?? 2, effect.value);
-      } else if (effect.type === 'lifesteal') {
-        // Heal actor for percentage of last damage dealt
+        break;
+      case 'poison':
+      case 'burn':
+      case 'weakness':
+      case 'vulnerable': {
+        const defaultDuration = STATUS_DEFAULT_DURATION[effect.type];
+        this.applyStatus(recipient, effect.type, effect.duration ?? defaultDuration, effect.value);
+        break;
+      }
+      case 'lifesteal': {
+        // Heal actor for percentage of the card's damage
         const healAmt = Math.round((card.damage ?? 0) * effect.value / 100);
         actor.hp = Math.min(actor.maxHP, actor.hp + healAmt);
         this.showFloatingText(`+${healAmt}❤`, actor.x, actor.y, '#ec4899');
         sfx.playHeal();
+        break;
       }
-    });
+    }
   }
 
   // ── Status Effects ──
@@ -491,13 +521,13 @@ export class SquadBattleScene extends Phaser.Scene {
         case 'poison':
           unit.hp = Math.max(0, unit.hp - status.value);
           this.showFloatingText(`☠ -${status.value}`, unit.x, unit.y, '#22c55e');
-          this.createAttackEffect(unit.x, unit.y, 0x22c55e);
+          this.vfx.playStatusTick(unit.x, unit.y, 0x22c55e);
           sfx.playPoison();
           break;
         case 'burn':
           unit.hp = Math.max(0, unit.hp - status.value);
           this.showFloatingText(`🔥 -${status.value}`, unit.x, unit.y, '#f97316');
-          this.createAttackEffect(unit.x, unit.y, 0xf97316);
+          this.vfx.playStatusTick(unit.x, unit.y, 0xf97316);
           sfx.playBurn();
           break;
         case 'regeneration':
@@ -599,67 +629,14 @@ export class SquadBattleScene extends Phaser.Scene {
     if (!target) { this.finishEnemyAction(enemy, index); return; }
 
     if (skill) {
-      // Skill-based action
       this.showFloatingText(`${skill.icon} ${skill.name}`, enemy.x, enemy.y - 50, skill.type === 'defend' ? '#60a5fa' : '#f87171');
 
-      switch (skill.type) {
-        case 'attack':
-        case 'multi_attack': {
-          const hits = skill.hitCount ?? 1;
-          const totalDelay = (hits - 1) * 250 + 400;
-          for (let h = 0; h < hits; h++) {
-            this.time.delayedCall(h * 250, () => {
-              if (!target.alive) return;
-              const dmg = Phaser.Math.Between(skill.damageMin ?? 5, skill.damageMax ?? 8);
-              this.damageUnit(target, target.form === 'STAR' ? 0 : dmg, skill.animColor);
-              this.updateUI();
-            });
-          }
-          // Chain next action after all hits resolve
-          this.time.delayedCall(totalDelay, () => {
-            this.finishEnemyAction(enemy, index);
-          });
-          return; // Don't fall through to synchronous finish
-        }
-        case 'defend': {
-          const block = Phaser.Math.Between(skill.blockMin ?? 5, skill.blockMax ?? 9);
-          enemy.block += block;
-          this.createShieldEffect(enemy.x, enemy.y);
-          this.showFloatingText(`+${block}🛡`, enemy.x, enemy.y, '#60a5fa');
-          sfx.playBlock();
-          break;
-        }
-        case 'buff':
-        case 'debuff': {
-          // Apply status effects
-          if (skill.applyStatus) {
-            for (const status of skill.applyStatus) {
-              const statusTarget = status.target === 'self' ? enemy : target;
-              this.applyStatus(statusTarget, status.type, status.stacks, status.value);
-            }
-          }
-          // Also deal damage if skill has it
-          if (skill.damageMin) {
-            const dmg = Phaser.Math.Between(skill.damageMin, skill.damageMax ?? skill.damageMin);
-            this.damageUnit(target, target.form === 'STAR' ? 0 : dmg, skill.animColor);
-          }
-          break;
-        }
-        case 'heal': {
-          const healAmt = Phaser.Math.Between(skill.healMin ?? 5, skill.healMax ?? 8);
-          enemy.hp = Math.min(enemy.maxHP, enemy.hp + healAmt);
-          this.showFloatingText(`+${healAmt}❤`, enemy.x, enemy.y, '#4ade80');
-          sfx.playHeal();
-          break;
-        }
-      }
+      // Multi-hit attacks resolve asynchronously and schedule the next enemy themselves
+      if (this.runEnemySkill(enemy, target, skill, index)) return;
 
-      // Apply additional status effects from skill
+      // Remaining skills may carry extra statuses applied after their main action
       if (skill.applyStatus && skill.type !== 'buff' && skill.type !== 'debuff') {
-        for (const status of skill.applyStatus) {
-          const statusTarget = status.target === 'self' ? enemy : target;
-          this.applyStatus(statusTarget, status.type, status.stacks, status.value);
-        }
+        this.applySkillStatuses(enemy, target, skill);
       }
     } else {
       // Fallback: simple attack
@@ -669,6 +646,74 @@ export class SquadBattleScene extends Phaser.Scene {
 
     this.updateUI();
     this.finishEnemyAction(enemy, index);
+  }
+
+  /** Run one planned enemy skill. Returns true when it resolves asynchronously. */
+  private runEnemySkill(enemy: Unit, target: Unit, skill: EnemySkill, index: number): boolean {
+    switch (skill.type) {
+      case 'attack':
+      case 'multi_attack':
+        this.enemyMultiAttack(enemy, target, skill, index);
+        return true;
+      case 'defend':
+        this.enemyDefend(enemy, skill);
+        return false;
+      case 'buff':
+      case 'debuff':
+        this.enemyBuffDebuff(enemy, target, skill);
+        return false;
+      case 'heal':
+        this.enemyHeal(enemy, skill);
+        return false;
+    }
+  }
+
+  private enemyMultiAttack(enemy: Unit, target: Unit, skill: EnemySkill, index: number): void {
+    const hits = skill.hitCount ?? 1;
+    const totalDelay = (hits - 1) * 250 + 400;
+    for (let h = 0; h < hits; h++) {
+      this.time.delayedCall(h * 250, () => {
+        if (!target.alive) return;
+        const dmg = Phaser.Math.Between(skill.damageMin ?? 5, skill.damageMax ?? 8);
+        this.damageUnit(target, target.form === 'STAR' ? 0 : dmg, skill.animColor);
+        this.updateUI();
+      });
+    }
+    // Chain next action after all hits resolve
+    this.time.delayedCall(totalDelay, () => {
+      this.finishEnemyAction(enemy, index);
+    });
+  }
+
+  private enemyDefend(enemy: Unit, skill: EnemySkill): void {
+    const block = Phaser.Math.Between(skill.blockMin ?? 5, skill.blockMax ?? 9);
+    enemy.block += block;
+    this.vfx.playShieldEffect(enemy.x, enemy.y);
+    this.showFloatingText(`+${block}🛡`, enemy.x, enemy.y, '#60a5fa');
+    sfx.playBlock();
+  }
+
+  private enemyBuffDebuff(enemy: Unit, target: Unit, skill: EnemySkill): void {
+    if (skill.applyStatus) this.applySkillStatuses(enemy, target, skill);
+    // Also deal damage if the skill has it
+    if (skill.damageMin) {
+      const dmg = Phaser.Math.Between(skill.damageMin, skill.damageMax ?? skill.damageMin);
+      this.damageUnit(target, target.form === 'STAR' ? 0 : dmg, skill.animColor);
+    }
+  }
+
+  private enemyHeal(enemy: Unit, skill: EnemySkill): void {
+    const healAmt = Phaser.Math.Between(skill.healMin ?? 5, skill.healMax ?? 8);
+    enemy.hp = Math.min(enemy.maxHP, enemy.hp + healAmt);
+    this.showFloatingText(`+${healAmt}❤`, enemy.x, enemy.y, '#4ade80');
+    sfx.playHeal();
+  }
+
+  private applySkillStatuses(enemy: Unit, target: Unit, skill: EnemySkill): void {
+    for (const status of skill.applyStatus ?? []) {
+      const statusTarget = status.target === 'self' ? enemy : target;
+      this.applyStatus(statusTarget, status.type, status.stacks, status.value);
+    }
   }
 
   private finishEnemyAction(enemy: Unit, index: number): void {
@@ -688,26 +733,7 @@ export class SquadBattleScene extends Phaser.Scene {
       this.processStatusEffects(unit);
     });
 
-    this.players.filter((unit) => unit.alive).forEach((unit) => {
-      unit.acted = false;
-      unit.formSwitched = false;
-      unit.energy = unit.maxEnergy;
-      unit.block = 0;
-      unit.cooldowns = Object.fromEntries(Object.entries(unit.cooldowns)
-        .map(([id, value]) => [id, (value as number) - 1]).filter(([, value]) => (value as number) > 0));
-      if (unit.form === 'ALE') {
-        unit.hp = Math.max(0, unit.hp - 5);
-        this.showFloatingText('ALE -5❤', unit.x, unit.y, '#ec4899');
-      }
-      if (unit.form === 'STAR' && --unit.starTurns <= 0) unit.hp = 0;
-      if (unit.hp === 0) {
-        unit.alive = false;
-        unit.sprite?.setAlpha(0.25).disableInteractive();
-        unit.selector?.setVisible(false);
-        unit.statusText?.setText('已倒下').setColor('#64748b');
-        this.vfx.playDeathEffect(unit.x, unit.y, unit.form === 'STAR' ? 0xfde047 : 0xec4899);
-      } else this.drawCards(unit, 5);
-    });
+    this.players.filter((unit) => unit.alive).forEach((unit) => this.tickPlayerUnit(unit));
     this.enemies.filter((unit) => unit.alive).forEach((unit) => {
       unit.block = 0;
     });
@@ -720,6 +746,28 @@ export class SquadBattleScene extends Phaser.Scene {
     this.rollEnemyIntents();
     this.vfx.playTurnTransition(true);
     this.updateUI();
+  }
+
+  // Per-player turn upkeep: resources, cooldowns, form upkeep, death, draw
+  private tickPlayerUnit(unit: Unit): void {
+    unit.acted = false;
+    unit.formSwitched = false;
+    unit.energy = unit.maxEnergy;
+    unit.block = 0;
+    unit.cooldowns = Object.fromEntries(Object.entries(unit.cooldowns)
+      .map(([id, value]) => [id, (value as number) - 1]).filter(([, value]) => (value as number) > 0));
+    if (unit.form === 'ALE') {
+      unit.hp = Math.max(0, unit.hp - 5);
+      this.showFloatingText('ALE -5❤', unit.x, unit.y, '#ec4899');
+    }
+    if (unit.form === 'STAR' && --unit.starTurns <= 0) unit.hp = 0;
+    if (unit.hp === 0) {
+      unit.alive = false;
+      unit.sprite?.setAlpha(0.25).disableInteractive();
+      unit.selector?.setVisible(false);
+      unit.statusText?.setText('已倒下').setColor('#64748b');
+      this.vfx.playDeathEffect(unit.x, unit.y, unit.form === 'STAR' ? 0xfde047 : 0xec4899);
+    } else this.drawCards(unit, 5);
   }
 
   private switchActiveForm(): void {
@@ -787,148 +835,71 @@ export class SquadBattleScene extends Phaser.Scene {
   }
 
   private updateUI(): void {
-    // Update HP bars for all units
+    this.updateUnitDisplays();
+    this.updateActiveBars();
+
+    const active = this.activePlayer;
+    this.turnText.setText(`第 ${this.turn} 回合 · ${active?.name ?? ''}`);
+    this.phaseText.setText(this.selectedCard ? `请选择「${this.selectedCard.name}」的目标` : this.isPlayerPhase ? '玩家行动阶段' : '敌方行动阶段');
+    this.formButton.setVisible(active != null && this.isPlayerPhase);
+  }
+
+  // HP text, HP bar, status line for every unit on the field
+  private updateUnitDisplays(): void {
     [...this.players, ...this.enemies].forEach((unit) => {
       unit.hpText?.setText(`${unit.hp}/${unit.maxHP}`);
-      // Draw HP bar
       if (unit.hpBar && unit.alive) {
-        const barW = 64;
-        const barH = 6;
-        const barY = unit.y + 92;
-        this.drawHpBar(unit, unit.x, barY, barW, barH);
+        this.drawHpBar(unit, unit.x, unit.y + 92, 64, 6);
       }
       const statusStr = this.getStatusesString(unit);
       const blockStr = unit.block ? `🛡${unit.block} ` : '';
       const actedStr = unit.side === 'player' && unit.acted ? '行动结束' : '';
       if (unit.alive) unit.statusText?.setText(`${blockStr}${statusStr} ${actedStr}`.trim());
     });
+  }
 
-    // Update energy + star bars for active player
+  // Energy + star-energy bars for the active player (bottom-left HUD)
+  private updateActiveBars(): void {
     const active = this.activePlayer;
-    if (active && this.barUI) {
-      const cam = this.cameras.main;
-      const barX = 22;
-      const barY = cam.height - 70;
-      const barW = 130;
-      const barH = 14;
+    if (!active || !this.barUI) return;
+    const cam = this.cameras.main;
+    const barX = 22;
+    const barY = cam.height - 70;
+    const barW = 130;
+    const barH = 14;
 
-      // Energy bar
-      this.barUI.energyBar.clear();
-      this.barUI.energyBar.fillStyle(0x1e1b4b, 0.9);
-      this.barUI.energyBar.fillRect(barX, barY, barW, barH);
-      const energyPct = Math.max(0, active.energy / active.maxEnergy);
-      this.barUI.energyBar.fillStyle(0x6366f1, 1);
-      this.barUI.energyBar.fillRect(barX, barY, barW * energyPct, barH);
-      this.barUI.energyBar.lineStyle(1, 0x818cf8, 0.5);
-      this.barUI.energyBar.strokeRect(barX, barY, barW, barH);
-      this.barUI.energyText.setText(`${active.energy}/${active.maxEnergy}`);
+    // Energy bar
+    this.barUI.energyBar.clear();
+    this.barUI.energyBar.fillStyle(0x1e1b4b, 0.9);
+    this.barUI.energyBar.fillRect(barX, barY, barW, barH);
+    const energyPct = Math.max(0, active.energy / active.maxEnergy);
+    this.barUI.energyBar.fillStyle(0x6366f1, 1);
+    this.barUI.energyBar.fillRect(barX, barY, barW * energyPct, barH);
+    this.barUI.energyBar.lineStyle(1, 0x818cf8, 0.5);
+    this.barUI.energyBar.strokeRect(barX, barY, barW, barH);
+    this.barUI.energyText.setText(`${active.energy}/${active.maxEnergy}`);
 
-      // Star energy bar
-      const starY = barY + barH + 8;
-      const maxStar = 30;
-      this.barUI.starBar.clear();
-      this.barUI.starBar.fillStyle(0x1e1b4b, 0.9);
-      this.barUI.starBar.fillRect(barX, starY, barW, barH);
-      const starPct = Math.max(0, active.starEnergy / maxStar);
-      this.barUI.starBar.fillStyle(0xfde047, 1);
-      this.barUI.starBar.fillRect(barX, starY, barW * starPct, barH);
-      this.barUI.starBar.lineStyle(1, 0xfbbf24, 0.5);
-      this.barUI.starBar.strokeRect(barX, starY, barW, barH);
-      this.barUI.starText.setText(`${active.starEnergy}/${maxStar}`);
-    }
-
-    this.turnText.setText(`第 ${this.turn} 回合 · ${active?.name ?? ''}`);
-    this.phaseText.setText(this.selectedCard ? `请选择「${this.selectedCard.name}」的目标` : this.isPlayerPhase ? '玩家行动阶段' : '敌方行动阶段');
-    this.formButton.setVisible(active != null && this.isPlayerPhase);
+    // Star energy bar
+    const starY = barY + barH + 8;
+    const maxStar = 30;
+    this.barUI.starBar.clear();
+    this.barUI.starBar.fillStyle(0x1e1b4b, 0.9);
+    this.barUI.starBar.fillRect(barX, starY, barW, barH);
+    const starPct = Math.max(0, active.starEnergy / maxStar);
+    this.barUI.starBar.fillStyle(0xfde047, 1);
+    this.barUI.starBar.fillRect(barX, starY, barW * starPct, barH);
+    this.barUI.starBar.lineStyle(1, 0xfbbf24, 0.5);
+    this.barUI.starBar.strokeRect(barX, starY, barW, barH);
+    this.barUI.starText.setText(`${active.starEnergy}/${maxStar}`);
   }
 
   private createSkillEffect(card: CardData, target: Unit): void {
     const isIce = card.owner === 'iris';
-    const color = card.artColor;
     const ringCount = card.id === 'iris_zero' || card.id === 'star_fall' ? 3 : 1;
-
-    for (let ringIndex = 0; ringIndex < ringCount; ringIndex++) {
-      const ring = this.add.circle(target.x, target.y, 24 + ringIndex * 12, color, 0)
-        .setStrokeStyle(isIce ? 3 : 2, color, 0.9)
-        .setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
-      this.tweens.add({
-        targets: ring,
-        scale: isIce ? 1.8 : 2.3,
-        angle: isIce ? 90 : 0,
-        alpha: 0,
-        duration: 420 + ringIndex * 120,
-        delay: ringIndex * 70,
-        onComplete: () => ring.destroy(),
-      });
-    }
-
     const particleCount = card.id === 'electromagnetic_bolt' ? 14
       : card.id === 'iris_zero' ? 18
         : card.id === 'star_fall' ? 22 : 8;
-    for (let i = 0; i < particleCount; i++) {
-      const angle = Math.PI * 2 * i / particleCount;
-      const shard = this.add.rectangle(
-        target.x + Math.cos(angle) * 58,
-        target.y + Math.sin(angle) * 58,
-        isIce ? 3 : 5,
-        isIce ? 14 : 5,
-        color,
-        0.9,
-      ).setRotation(angle).setBlendMode(Phaser.BlendModes.ADD).setDepth(899);
-      this.tweens.add({
-        targets: shard,
-        x: target.x,
-        y: target.y,
-        alpha: 0,
-        duration: 260 + i * 8,
-        onComplete: () => shard.destroy(),
-      });
-    }
-  }
-
-  private createAttackEffect(x: number, y: number, color: number): void {
-    const flash = this.add.circle(x, y, 25, color, 0.9)
-      .setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
-    this.tweens.add({ targets: flash, scale: 2, alpha: 0, duration: 200, onComplete: () => flash.destroy() });
-
-    for (let i = 0; i < 12; i++) {
-      const angle = Math.PI * 2 * i / 12;
-      const dist = 50 + Math.random() * 30;
-      const p = this.add.circle(x, y, Math.random() * 3 + 2, color, 0.9).setDepth(898);
-      this.tweens.add({
-        targets: p, x: x + Math.cos(angle) * dist, y: y + Math.sin(angle) * dist,
-        alpha: 0, scale: 0.2, duration: 300 + Math.random() * 100, ease: 'Cubic.easeOut',
-        onComplete: () => p.destroy(),
-      });
-    }
-
-    for (let i = 0; i < 4; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const len = 20 + Math.random() * 20;
-      const spark = this.add.rectangle(
-        x + Math.cos(angle) * len / 2, y + Math.sin(angle) * len / 2,
-        len, 2, color, 0.8,
-      ).setRotation(angle).setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
-      this.tweens.add({ targets: spark, alpha: 0, scaleX: 0.1, duration: 200, onComplete: () => spark.destroy() });
-    }
-  }
-
-  private createShieldEffect(x: number, y: number): void {
-    const shield = this.add.circle(x, y, 42, 0x60a5fa, 0).setStrokeStyle(4, 0x60a5fa).setDepth(898);
-    this.tweens.add({ targets: shield, scale: 1.5, alpha: 0, duration: 500, onComplete: () => shield.destroy() });
-
-    const glow = this.add.circle(x, y, 25, 0x93c5fd, 0.3).setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
-    this.tweens.add({ targets: glow, scale: 1.8, alpha: 0, duration: 400, onComplete: () => glow.destroy() });
-
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2;
-      const sparkle = this.add.circle(x + Math.cos(angle) * 35, y + Math.sin(angle) * 35, 2, 0xbfdbfe, 0.8)
-        .setBlendMode(Phaser.BlendModes.ADD).setDepth(898);
-      this.tweens.add({
-        targets: sparkle, x: x + Math.cos(angle) * 55, y: y + Math.sin(angle) * 55,
-        alpha: 0, duration: 350, onComplete: () => sparkle.destroy(),
-      });
-    }
+    this.vfx.playSkillBurst(target.x, target.y, card.artColor, { isIce, ringCount, particleCount });
   }
 
   private showFloatingText(text: string, x: number, y: number, color: string): void {
