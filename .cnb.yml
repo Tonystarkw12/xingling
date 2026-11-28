@@ -1,0 +1,26 @@
+# CI: xingling (web + game, both Vite)
+$:
+  push:
+    - name: xingling-web
+      runner:
+        cpus: 8
+      docker:
+        image: node:22
+      stages:
+        - name: install
+          script: cd xingling-web && npm ci --registry=https://mirrors.cloud.tencent.com/npm/
+        - name: build
+          script: cd xingling-web && npm run build
+
+    - name: xingling-game
+      runner:
+        cpus: 8
+      docker:
+        image: node:22
+      stages:
+        - name: install
+          script: cd xingling-game && npm ci --registry=https://mirrors.cloud.tencent.com/npm/
+        - name: typecheck
+          script: cd xingling-game && npx tsc --noEmit
+        - name: build
+          script: cd xingling-game && npm run build
