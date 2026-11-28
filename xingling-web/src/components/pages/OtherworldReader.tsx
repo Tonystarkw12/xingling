@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { m, AnimatePresence } from 'framer-motion';
 import { otherworldData, type OtherworldChapter } from '../../data/otherworld';
-import { useStore, useSettings, type ReaderTheme } from '../../store';
+import { useStore, useSettings } from '../../store';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -14,58 +14,11 @@ import {
   Terminal,
 } from 'lucide-react';
 import { sfx } from '../../utils/sfx';
-
-const THEMES: { label: string; value: ReaderTheme; dot: string; ring: string }[] = [
-  { label: '深空', value: 'space', dot: '#0a0e27', ring: '#a78bfa' },
-  { label: '纸墨', value: 'sepia', dot: '#efe3c6', ring: '#8a7a63' },
-  { label: '纯黑', value: 'ink', dot: '#000000', ring: '#c8cdd8' },
-];
-
-const LINE_HEIGHTS = [
-  { label: '紧凑', value: 1.8 },
-  { label: '标准', value: 2.05 },
-  { label: '宽松', value: 2.3 },
-];
-
-function readScrollMap(): Record<string, number> {
-  try {
-    return JSON.parse(sessionStorage.getItem('xingling-otherworld-scroll') || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-// Paragraph fade-in reveal
-function Reveal({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [shown, setShown] = useState(!enabled);
-
-  useEffect(() => {
-    if (!enabled || !ref.current) return;
-    const el = ref.current;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setShown(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '0px 0px -8% 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [enabled]);
-
-  return (
-    <p ref={ref} className={shown ? 'reader-p reader-p-shown' : 'reader-p'}>
-      {children}
-    </p>
-  );
-}
+import { prefersReducedMotion } from '../../utils/reader';
+import { useReadingProgress } from '../../hooks/useReadingProgress';
+import { Reveal } from '../reader/Reveal';
+import { OtherworldSettingsModal } from '../reader/OtherworldSettingsModal';
+import { OtherworldChapterList } from '../reader/OtherworldChapterList';
 
 export function OtherworldReader() {
   const { chapterIndex } = useParams<{ chapterIndex: string }>();
@@ -76,89 +29,25 @@ export function OtherworldReader() {
   const validIdx = Math.max(0, Math.min(totalChapters - 1, isNaN(cIdx) ? 0 : cIdx));
   const chapter: OtherworldChapter = otherworldData.chapters[validIdx];
 
-  const {
-    fontSize, setFontSize, theme, setTheme, lineHeight, setLineHeight,
-    indent, setIndent, serif, setSerif, effects, setEffects,
-    sfx: sfxEnabled, setSfx,
-  } = useSettings();
-
-  const { markOtherworldComplete, setOtherworldProgress, completedOtherworldChapters } = useStore();
+  const { fontSize, theme, lineHeight, indent, serif, effects } = useSettings();
+  const { markOtherworldComplete, setOtherworldProgress } = useStore();
 
   const [showSettings, setShowSettings] = useState(false);
   const [showChapterList, setShowChapterList] = useState(false);
-  const [chromeVisible, setChromeVisible] = useState(true);
-  const [progress, setProgress] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
 
-  const saveTimer = useRef<number | undefined>(undefined);
-  const toastTimer = useRef<number | undefined>(undefined);
-  const milestones = useRef({ half: false, done: false });
+  const { progress, chromeVisible, toast } = useReadingProgress({
+    storageKey: 'xingling-otherworld-scroll',
+    scrollKey: `chapter-${validIdx}`,
+    doneThreshold: 98,
+    effects,
+    onChapterDone: () => markOtherworldComplete(validIdx),
+  });
 
   const fx = effects && !prefersReducedMotion();
 
-  // Scroll tracking, milestones, and auto-hide header
-  useEffect(() => {
-    milestones.current = { half: false, done: false };
-    let lastY = window.scrollY;
-    const fxOn = effects && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    const showToast = (msg: string) => {
-      setToast(msg);
-      sfx.playChime();
-      window.clearTimeout(toastTimer.current);
-      toastTimer.current = window.setTimeout(() => setToast(null), 1800);
-    };
-
-    const onScroll = () => {
-      const h = document.documentElement.scrollHeight - window.innerHeight;
-      const y = window.scrollY;
-      const pct = h > 0 ? Math.min(100, Math.max(0, (y / h) * 100)) : 0;
-      setProgress(pct);
-      setChromeVisible(y < 120 || y < lastY);
-      lastY = y;
-
-      if (fxOn) {
-        if (pct >= 50 && !milestones.current.half) {
-          milestones.current.half = true;
-          showToast('✦ 已过半');
-        }
-        if (pct >= 98 && !milestones.current.done) {
-          milestones.current.done = true;
-          showToast('✦ 本章完');
-          markOtherworldComplete(validIdx);
-        }
-      }
-
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(() => {
-        try {
-          const map = readScrollMap();
-          map[`chapter-${validIdx}`] = y;
-          sessionStorage.setItem('xingling-otherworld-scroll', JSON.stringify(map));
-        } catch {
-          /* storage unavailable */
-        }
-      }, 300);
-    };
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.clearTimeout(saveTimer.current);
-      window.clearTimeout(toastTimer.current);
-    };
-  }, [validIdx, effects, markOtherworldComplete]);
-
-  // Set store progress and restore scroll
+  // Set store progress
   useEffect(() => {
     setOtherworldProgress(validIdx);
-    const saved = readScrollMap()[`chapter-${validIdx}`] ?? 0;
-    const timer = setTimeout(() => {
-      window.scrollTo({ top: saved > 100 ? saved : 0 });
-    }, 80);
-    return () => clearTimeout(timer);
   }, [validIdx, setOtherworldProgress]);
 
   const goToChapter = (nextIdx: number) => {
@@ -248,196 +137,18 @@ export function OtherworldReader() {
       {/* Chapter Dropdown / Quick Navigator */}
       <AnimatePresence>
         {showChapterList && (
-          <m.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="fixed top-16 left-4 right-4 sm:left-auto sm:right-auto sm:max-w-md mx-auto z-40 p-4 rounded-2xl bg-cosmic-900/95 border border-cosmic-600/60 backdrop-blur-2xl shadow-2xl space-y-2 max-h-[75vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-cosmic-700/60 text-xs font-bold text-text-secondary">
-              <span>《境界彼方》全部章节</span>
-              <button
-                onClick={() => setShowChapterList(false)}
-                className="text-text-secondary hover:text-text-primary px-1"
-              >
-                ✕
-              </button>
-            </div>
-            {otherworldData.chapters.map((c, idx) => {
-              const isCurrent = idx === validIdx;
-              const isDone = completedOtherworldChapters.includes(idx);
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => {
-                    setShowChapterList(false);
-                    goToChapter(idx);
-                  }}
-                  className={`w-full text-left p-2.5 rounded-xl transition-all flex items-center justify-between ${
-                    isCurrent
-                      ? 'bg-nebula-500/25 border border-nebula-400/50 text-white font-bold'
-                      : 'hover:bg-cosmic-700/50 text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <div className="truncate mr-2">
-                    <span className="font-mono text-xs mr-2 text-nebula-400">0{c.id}</span>
-                    <span className="text-sm">{c.title} {c.subtitle && `· ${c.subtitle}`}</span>
-                  </div>
-                  {isDone && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
-                </button>
-              );
-            })}
-          </m.div>
+          <OtherworldChapterList
+            currentIdx={validIdx}
+            onSelect={goToChapter}
+            onClose={() => setShowChapterList(false)}
+          />
         )}
       </AnimatePresence>
 
       {/* Settings Modal */}
       <AnimatePresence>
         {showSettings && (
-          <m.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="fixed top-16 right-4 sm:right-8 z-40 w-80 p-5 rounded-2xl bg-cosmic-900/95 border border-cosmic-600/60 backdrop-blur-2xl shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-cosmic-700/60 pb-2">
-              <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
-                <Settings className="w-3.5 h-3.5 text-nebula-400" /> 阅读偏好设置
-              </span>
-              <button
-                onClick={() => setShowSettings(false)}
-                className="text-xs text-text-secondary hover:text-text-primary"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Theme */}
-            <div className="space-y-1.5">
-              <span className="text-xs text-text-secondary">背景主题</span>
-              <div className="grid grid-cols-3 gap-2">
-                {THEMES.map((t) => (
-                  <button
-                    key={t.value}
-                    onClick={() => {
-                      sfx.playClick();
-                      setTheme(t.value);
-                    }}
-                    className={`py-1.5 px-2 rounded-xl text-xs flex items-center justify-center gap-1.5 border transition-all ${
-                      theme === t.value
-                        ? 'border-nebula-400 bg-nebula-500/20 text-white font-semibold'
-                        : 'border-cosmic-700/60 hover:border-cosmic-500 text-text-secondary'
-                    }`}
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: t.dot }} />
-                    <span>{t.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Font Size */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-text-secondary">
-                <span>字号</span>
-                <span className="font-mono">{fontSize}px</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    sfx.playClick();
-                    setFontSize(Math.max(14, fontSize - 1));
-                  }}
-                  className="px-3 py-1 rounded-lg bg-cosmic-700/50 hover:bg-cosmic-600 text-xs font-bold text-text-primary"
-                >
-                  A-
-                </button>
-                <input
-                  type="range"
-                  min="14"
-                  max="26"
-                  value={fontSize}
-                  onChange={(e) => setFontSize(parseInt(e.target.value, 10))}
-                  className="flex-1 accent-nebula-400"
-                />
-                <button
-                  onClick={() => {
-                    sfx.playClick();
-                    setFontSize(Math.min(26, fontSize + 1));
-                  }}
-                  className="px-3 py-1 rounded-lg bg-cosmic-700/50 hover:bg-cosmic-600 text-xs font-bold text-text-primary"
-                >
-                  A+
-                </button>
-              </div>
-            </div>
-
-            {/* Line Height */}
-            <div className="space-y-1.5">
-              <span className="text-xs text-text-secondary">行高间距</span>
-              <div className="grid grid-cols-3 gap-2">
-                {LINE_HEIGHTS.map((lh) => (
-                  <button
-                    key={lh.label}
-                    onClick={() => {
-                      sfx.playClick();
-                      setLineHeight(lh.value);
-                    }}
-                    className={`py-1 rounded-lg text-xs border transition-all ${
-                      lineHeight === lh.value
-                        ? 'border-nebula-400 bg-nebula-500/20 text-white font-semibold'
-                        : 'border-cosmic-700/60 text-text-secondary hover:border-cosmic-500'
-                    }`}
-                  >
-                    {lh.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Toggles */}
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-cosmic-700/60">
-              <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={indent}
-                  onChange={(e) => setIndent(e.target.checked)}
-                  className="accent-nebula-400 rounded"
-                />
-                <span>首行缩进</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={serif}
-                  onChange={(e) => setSerif(e.target.checked)}
-                  className="accent-nebula-400 rounded"
-                />
-                <span>衬线字体</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={effects}
-                  onChange={(e) => setEffects(e.target.checked)}
-                  className="accent-nebula-400 rounded"
-                />
-                <span>动效渲染</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sfxEnabled}
-                  onChange={(e) => setSfx(e.target.checked)}
-                  className="accent-nebula-400 rounded"
-                />
-                <span>音效反馈</span>
-              </label>
-            </div>
-          </m.div>
+          <OtherworldSettingsModal onClose={() => setShowSettings(false)} />
         )}
       </AnimatePresence>
 

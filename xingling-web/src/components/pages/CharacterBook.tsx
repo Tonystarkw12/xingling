@@ -1,20 +1,11 @@
 import { useState } from 'react';
-import { m, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { characters, races } from '../../data/characters';
-import { ArrowLeft, X, Zap, Heart } from 'lucide-react';
-import { SpotlightCard } from '../ui/SpotlightCard';
+import { ArrowLeft } from 'lucide-react';
 import { ShinyText } from '../ui/ShinyText';
-import { DecryptedText } from '../ui/DecryptedText';
 import { sfx } from '../../utils/sfx';
-
-const RACE_SPOTLIGHTS: Record<string, string> = {
-  '安吉拉': 'rgba(250, 204, 21, 0.25)', // Gold
-  '卡普拉': 'rgba(244, 114, 182, 0.25)', // Pink
-  '泰坦': 'rgba(249, 115, 22, 0.25)',   // Orange
-  '精灵': 'rgba(52, 211, 153, 0.25)',   // Emerald
-  '人类': 'rgba(96, 165, 250, 0.25)',   // Sky
-};
+import { CharacterCard } from '../character/CharacterCard';
+import { CharacterDetailModal } from '../character/CharacterDetailModal';
 
 export function CharacterBook() {
   const [selectedRace, setSelectedRace] = useState<string | null>(null);
@@ -30,16 +21,6 @@ export function CharacterBook() {
     });
 
   const selected = characters.find((character) => character.name === selectedChar) ?? null;
-
-  const handleCharClick = (charName: string) => {
-    sfx.playCardSelect();
-    setSelectedChar(charName);
-  };
-
-  const handleCloseModal = () => {
-    sfx.playClick();
-    setSelectedChar(null);
-  };
 
   return (
     <div className="min-h-screen px-4 py-8 max-w-5xl mx-auto">
@@ -149,167 +130,21 @@ export function CharacterBook() {
 
       {/* Character Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map((char, idx) => {
-          const spotlight = RACE_SPOTLIGHTS[char.race] || 'rgba(167, 139, 250, 0.22)';
-          return (
-            <m.div
-              key={char.name}
-              initial={{ opacity: 0, y: 15 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: idx * 0.02 }}
-              onClick={() => handleCharClick(char.name)}
-              className="cursor-pointer"
-            >
-              <SpotlightCard
-                spotlightColor={spotlight}
-                className="p-5 h-full flex flex-col justify-between border-cosmic-600/40 hover:border-nebula-400/50"
-              >
-                <div>
-                  <div className="flex items-center gap-3.5 mb-3">
-                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-nebula-500 to-star-500 flex items-center justify-center text-white font-bold text-lg flex-shrink-0 shadow-md shadow-nebula-500/20">
-                      {char.name[0]}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-lg font-bold text-text-primary truncate">
-                        {char.name}
-                      </h3>
-                      <p className="text-xs text-nebula-400 font-medium">
-                        {char.race} · {char.role}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="text-sm text-text-secondary leading-relaxed line-clamp-2">
-                    {char.description}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1 mt-3 pt-3 border-t border-cosmic-700/40">
-                  {char.isSideStory && (
-                    <span className="px-2 py-0.5 rounded-full bg-nebula-500/20 text-nebula-300 text-[11px] font-mono border border-nebula-500/30">
-                      外传 · 境界彼方
-                    </span>
-                  )}
-                  {char.volumes.filter((v) => v > 0).slice(0, 5).map((v) => (
-                    <span
-                      key={v}
-                      className="px-2 py-0.5 rounded-full bg-cosmic-700/60 text-text-secondary text-[11px] font-mono border border-cosmic-600/30"
-                    >
-                      第{v}卷
-                    </span>
-                  ))}
-                  {char.volumes.length > 5 && (
-                    <span className="text-[11px] text-text-secondary self-center">
-                      +{char.volumes.length - 5}
-                    </span>
-                  )}
-                </div>
-              </SpotlightCard>
-            </m.div>
-          );
-        })}
+        {filtered.map((char, idx) => (
+          <CharacterCard
+            key={char.name}
+            char={char}
+            idx={idx}
+            onSelect={setSelectedChar}
+          />
+        ))}
       </div>
 
       {/* Character Detail Modal */}
-      <AnimatePresence>
-        {selected && (
-          <m.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
-            onClick={handleCloseModal}
-          >
-            <m.div
-              initial={{ scale: 0.92, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.92, y: 15 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-cosmic-800/95 rounded-2xl border border-cosmic-600/60 max-w-lg w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl backdrop-blur-xl"
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-nebula-500 to-star-500 flex items-center justify-center text-white font-bold text-2xl flex-shrink-0 shadow-lg shadow-nebula-500/25">
-                    {selected.name[0]}
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-bold text-text-primary flex items-center gap-2">
-                      <span>{selected.name}</span>
-                      {selected.alias && (
-                        <span className="text-sm text-text-secondary font-normal">
-                          ({selected.alias})
-                        </span>
-                      )}
-                    </h2>
-                    <div className="text-sm text-nebula-400 font-medium">
-                      <DecryptedText
-                        text={`${selected.race} · ${selected.role}`}
-                        speed={30}
-                        maxIterations={6}
-                        animateOn="mount"
-                      />
-                    </div>
-                  </div>
-                </div>
-                <button
-                  onClick={handleCloseModal}
-                  className="p-1.5 rounded-xl bg-cosmic-700/50 hover:bg-cosmic-700 text-text-secondary hover:text-text-primary transition-colors"
-                  aria-label="关闭"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <p className="text-text-primary/95 leading-relaxed mb-4 text-sm md:text-base">
-                {selected.description}
-              </p>
-
-              {selected.abilities && (
-                <div className="flex items-center gap-2.5 mb-4 p-3.5 rounded-xl bg-cosmic-700/40 border border-cosmic-600/30">
-                  <Zap className="w-4 h-4 text-nebula-400 flex-shrink-0 animate-pulse" />
-                  <span className="text-xs text-nebula-400 font-bold uppercase tracking-wider">
-                    权能:
-                  </span>
-                  <span className="text-xs text-text-primary font-medium">
-                    {selected.abilities}
-                  </span>
-                </div>
-              )}
-
-              {selected.relationships && selected.relationships.length > 0 && (
-                <div className="flex items-start gap-2.5 mb-4 p-3.5 rounded-xl bg-cosmic-700/40 border border-cosmic-600/30">
-                  <Heart className="w-4 h-4 text-aurora-400 mt-0.5 flex-shrink-0" />
-                  <div>
-                    <span className="text-xs text-aurora-400 font-bold uppercase tracking-wider">
-                      人物羁绊:
-                    </span>
-                    <ul className="text-xs text-text-secondary mt-1.5 space-y-1">
-                      {selected.relationships.map((rel) => (
-                        <li key={rel} className="leading-relaxed">
-                          · {rel}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-cosmic-700/50">
-                <span className="text-xs text-text-secondary font-medium">登场卷轴:</span>
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {selected.volumes.map((v) => (
-                    <span
-                      key={v}
-                      className="px-2.5 py-0.5 rounded-full bg-cosmic-700/80 text-text-secondary text-xs font-mono border border-cosmic-600/40"
-                    >
-                      第{v}卷
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </m.div>
-          </m.div>
-        )}
-      </AnimatePresence>
+      <CharacterDetailModal
+        character={selected}
+        onClose={() => setSelectedChar(null)}
+      />
     </div>
   );
 }

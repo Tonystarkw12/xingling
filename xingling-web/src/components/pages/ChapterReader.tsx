@@ -1,62 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { m } from 'framer-motion';
 import { volumes } from '../../data/novel';
-import { useStore, useSettings, type ReaderTheme } from '../../store';
-import { ArrowLeft, ChevronLeft, ChevronRight, Sparkles, Type, Settings, Volume2, Music } from 'lucide-react';
+import { useStore, useSettings } from '../../store';
+import { ArrowLeft, ChevronLeft, ChevronRight, Settings } from 'lucide-react';
 import { sfx } from '../../utils/sfx';
-
-const THEMES: { label: string; value: ReaderTheme; dot: string; ring: string }[] = [
-  { label: '深空', value: 'space', dot: '#0a0e27', ring: '#a78bfa' },
-  { label: '纸墨', value: 'sepia', dot: '#efe3c6', ring: '#8a7a63' },
-  { label: '纯黑', value: 'ink', dot: '#000000', ring: '#c8cdd8' },
-];
-
-const LINE_HEIGHTS = [
-  { label: '紧凑', value: 1.8 },
-  { label: '标准', value: 2.05 },
-  { label: '宽松', value: 2.3 },
-];
-
-function readScrollMap(): Record<string, number> {
-  try {
-    return JSON.parse(sessionStorage.getItem('xingling-scroll') || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-// Paragraph that fades in the first time it scrolls into view.
-function Reveal({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [shown, setShown] = useState(!enabled);
-
-  useEffect(() => {
-    if (!enabled || !ref.current) return;
-    const el = ref.current;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setShown(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '0px 0px -8% 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [enabled]);
-
-  return (
-    <p ref={ref} className={shown ? 'reader-p reader-p-shown' : 'reader-p'}>
-      {children}
-    </p>
-  );
-}
+import { prefersReducedMotion } from '../../utils/reader';
+import { useReadingProgress } from '../../hooks/useReadingProgress';
+import { Reveal } from '../reader/Reveal';
+import { ReaderSettingsPanel } from '../reader/ReaderSettingsPanel';
 
 export function ChapterReader() {
   const { volumeIndex, chapterIndex } = useParams<{ volumeIndex: string; chapterIndex: string }>();
@@ -65,18 +17,15 @@ export function ChapterReader() {
   const vIdx = parseInt(volumeIndex!, 10);
   const cIdx = parseInt(chapterIndex!, 10);
   const { markComplete } = useStore();
-  const {
-    fontSize, setFontSize, theme, setTheme, lineHeight, setLineHeight,
-    indent, setIndent, serif, setSerif, effects, setEffects,
-    sfx: sfxEnabled, setSfx, bgm: bgmEnabled, setBgm, volume: audioVol, setVolume: setAudioVol,
-  } = useSettings();
+  const { fontSize, theme, lineHeight, indent, serif, effects } = useSettings();
   const [showSettings, setShowSettings] = useState(false);
-  const [chromeVisible, setChromeVisible] = useState(true);
-  const [progress, setProgress] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
-  const saveTimer = useRef<number | undefined>(undefined);
-  const toastTimer = useRef<number | undefined>(undefined);
-  const milestones = useRef({ half: false, done: false });
+
+  const { progress, chromeVisible, toast } = useReadingProgress({
+    storageKey: 'xingling-scroll',
+    scrollKey: `${vIdx}-${cIdx}`,
+    doneThreshold: 99,
+    effects,
+  });
 
   const volume = volumes[vIdx];
   const chapter = volume?.chapters[cIdx];
@@ -84,61 +33,8 @@ export function ChapterReader() {
   const dir = (location.state as { dir?: number } | null)?.dir ?? 0;
   const fx = effects && !prefersReducedMotion();
 
-  // Reading progress + auto-hide top bar + scroll position memory + milestones
-  useEffect(() => {
-    milestones.current = { half: false, done: false };
-    let lastY = window.scrollY;
-    const fxOn = effects && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const showToast = (msg: string) => {
-      setToast(msg);
-      sfx.playChime();
-      window.clearTimeout(toastTimer.current);
-      toastTimer.current = window.setTimeout(() => setToast(null), 1800);
-    };
-    const onScroll = () => {
-      const h = document.documentElement.scrollHeight - window.innerHeight;
-      const y = window.scrollY;
-      const pct = h > 0 ? Math.min(100, Math.max(0, (y / h) * 100)) : 0;
-      setProgress(pct);
-      setChromeVisible(y < 120 || y < lastY);
-      lastY = y;
-      if (fxOn) {
-        if (pct >= 50 && !milestones.current.half) {
-          milestones.current.half = true;
-          showToast('✦ 已过半');
-        }
-        if (pct >= 99 && !milestones.current.done) {
-          milestones.current.done = true;
-          showToast('✦ 本章完');
-        }
-      }
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(() => {
-        try {
-          const map = readScrollMap();
-          map[`${vIdx}-${cIdx}`] = y;
-          sessionStorage.setItem('xingling-scroll', JSON.stringify(map));
-        } catch {
-          /* storage unavailable */
-        }
-      }, 300);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.clearTimeout(saveTimer.current);
-      window.clearTimeout(toastTimer.current);
-    };
-  }, [vIdx, cIdx, effects]);
-
   useEffect(() => {
     useStore.getState().setProgress(vIdx, cIdx);
-    const saved = readScrollMap()[`${vIdx}-${cIdx}`] ?? 0;
-    const timer = setTimeout(() => {
-      window.scrollTo({ top: saved > 100 ? saved : 0 });
-    }, 80);
-    return () => clearTimeout(timer);
   }, [vIdx, cIdx]);
 
   // Mark as complete when navigating away
@@ -147,6 +43,28 @@ export function ChapterReader() {
       markComplete(vIdx, cIdx);
     };
   }, [vIdx, cIdx, markComplete]);
+
+  const hasNext = volume && cIdx < volume.chapters.length - 1;
+  const hasPrev = cIdx > 0;
+  const nextChapter = volume && hasNext ? volume.chapters[cIdx + 1] : null;
+  const prevChapter = hasPrev ? volume!.chapters[cIdx - 1] : null;
+
+  function gotoChapter(c: number, d: number) {
+    if (fx) {
+      window.dispatchEvent(new CustomEvent('xingling:warp'));
+      sfx.playWarp();
+    } else {
+      sfx.playPageTurn();
+    }
+    navigate(`/read/${vIdx}/${c}`, { state: { dir: d } });
+  }
+
+  function onArticleClick(e: React.MouseEvent) {
+    if (!fx) return;
+    if ((e.target as HTMLElement).closest('a,button,input')) return;
+    sfx.playClick();
+    window.dispatchEvent(new CustomEvent('xingling:burst', { detail: { x: e.clientX, y: e.clientY } }));
+  }
 
   // Keyboard: ←/→ switch chapters, Esc closes settings
   useEffect(() => {
@@ -179,28 +97,6 @@ export function ChapterReader() {
         );
       });
   }, [chapter, fx]);
-
-  const hasNext = volume && cIdx < volume.chapters.length - 1;
-  const hasPrev = cIdx > 0;
-  const nextChapter = volume && hasNext ? volume.chapters[cIdx + 1] : null;
-  const prevChapter = hasPrev ? volume!.chapters[cIdx - 1] : null;
-
-  function gotoChapter(c: number, d: number) {
-    if (fx) {
-      window.dispatchEvent(new CustomEvent('xingling:warp'));
-      sfx.playWarp();
-    } else {
-      sfx.playPageTurn();
-    }
-    navigate(`/read/${vIdx}/${c}`, { state: { dir: d } });
-  }
-
-  function onArticleClick(e: React.MouseEvent) {
-    if (!fx) return;
-    if ((e.target as HTMLElement).closest('a,button,input')) return;
-    sfx.playClick();
-    window.dispatchEvent(new CustomEvent('xingling:burst', { detail: { x: e.clientX, y: e.clientY } }));
-  }
 
   if (!chapter || !volume) {
     return (
@@ -258,190 +154,7 @@ export function ChapterReader() {
             >
               <Settings className="w-5 h-5" />
             </button>
-            {showSettings && (
-              <div className="reader-panel absolute right-0 top-full mt-2 p-4 rounded-2xl shadow-2xl w-80 space-y-4 border border-cosmic-600/40 backdrop-blur-xl">
-                {/* Visual effects toggle */}
-                <div className="flex items-center justify-between text-xs">
-                  <span className="reader-text flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    星空视觉动效
-                  </span>
-                  <button
-                    onClick={() => {
-                      sfx.playClick();
-                      setEffects(!effects);
-                    }}
-                    className={`reader-toggle w-9 h-5 rounded-full transition-colors ${effects ? 'reader-toggle-on' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                        effects ? 'left-[18px]' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* SFX toggle */}
-                <div className="flex items-center justify-between text-xs">
-                  <span className="reader-text flex items-center gap-2">
-                    <Volume2 className="w-3.5 h-3.5" />
-                    交互音效反馈
-                  </span>
-                  <button
-                    onClick={() => {
-                      const next = !sfxEnabled;
-                      setSfx(next);
-                      if (next) sfx.playClick();
-                    }}
-                    className={`reader-toggle w-9 h-5 rounded-full transition-colors ${sfxEnabled ? 'reader-toggle-on' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                        sfxEnabled ? 'left-[18px]' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* BGM toggle */}
-                <div className="flex items-center justify-between text-xs">
-                  <span className="reader-text flex items-center gap-2">
-                    <Music className="w-3.5 h-3.5" />
-                    宇宙环境旋律 (BGM)
-                  </span>
-                  <button
-                    onClick={() => {
-                      sfx.unlockAudio();
-                      const next = !bgmEnabled;
-                      setBgm(next);
-                    }}
-                    className={`reader-toggle w-9 h-5 rounded-full transition-colors ${bgmEnabled ? 'reader-toggle-on' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                        bgmEnabled ? 'left-[18px]' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* Volume Slider */}
-                <div className="pt-2 border-t border-cosmic-700/40">
-                  <div className="text-xs reader-muted flex items-center justify-between mb-1.5">
-                    <span>音量</span>
-                    <span>{Math.round(audioVol * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={audioVol}
-                    onChange={(e) => setAudioVol(parseFloat(e.target.value))}
-                    className="w-full h-1.5 rounded-lg cursor-pointer appearance-none"
-                    style={{ accentColor: 'var(--r-accent)' }}
-                  />
-                </div>
-
-                {/* Theme options */}
-                <div className="pt-2 border-t border-cosmic-700/40">
-                  <div className="text-xs reader-muted mb-2">主题风格</div>
-                  <div className="flex gap-2">
-                    {THEMES.map((t) => (
-                      <button
-                        key={t.value}
-                        onClick={() => {
-                          sfx.playClick();
-                          setTheme(t.value);
-                        }}
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-all ${
-                          theme === t.value ? '' : 'reader-btn opacity-70 hover:opacity-100'
-                        }`}
-                        style={theme === t.value ? { boxShadow: `0 0 0 1.5px ${t.ring}`, color: 'var(--r-text)' } : undefined}
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full border border-current shrink-0"
-                          style={{ background: t.dot }}
-                        />
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Font Size */}
-                <div>
-                  <label className="text-xs reader-muted flex items-center gap-2">
-                    <Type className="w-3.5 h-3.5" />
-                    字号 {fontSize}px
-                  </label>
-                  <input
-                    type="range"
-                    min="14"
-                    max="28"
-                    value={fontSize}
-                    onChange={(e) => setFontSize(parseInt(e.target.value, 10))}
-                    className="w-full mt-1.5"
-                    style={{ accentColor: 'var(--r-accent)' }}
-                  />
-                </div>
-
-                {/* Line Height */}
-                <div>
-                  <div className="text-xs reader-muted mb-1.5">行距</div>
-                  <div className="flex gap-1">
-                    {LINE_HEIGHTS.map((l) => (
-                      <button
-                        key={l.value}
-                        onClick={() => {
-                          sfx.playClick();
-                          setLineHeight(l.value);
-                        }}
-                        className={`flex-1 py-1.5 rounded-lg text-xs transition-colors ${
-                          lineHeight === l.value ? 'reader-btn-active' : 'reader-btn'
-                        }`}
-                      >
-                        {l.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Indent & Serif */}
-                <div className="flex items-center justify-between text-xs">
-                  <span className="reader-text">首行缩进</span>
-                  <button
-                    onClick={() => {
-                      sfx.playClick();
-                      setIndent(!indent);
-                    }}
-                    className={`reader-toggle w-9 h-5 rounded-full transition-colors ${indent ? 'reader-toggle-on' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                        indent ? 'left-[18px]' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="reader-text">衬线字体</span>
-                  <button
-                    onClick={() => {
-                      sfx.playClick();
-                      setSerif(!serif);
-                    }}
-                    className={`reader-toggle w-9 h-5 rounded-full transition-colors ${serif ? 'reader-toggle-on' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                        serif ? 'left-[18px]' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-            )}
+            {showSettings && <ReaderSettingsPanel />}
           </div>
         </div>
       </div>
