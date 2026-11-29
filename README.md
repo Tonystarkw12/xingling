@@ -4,6 +4,9 @@
 
 # ✦ 星灵 · Xingling
 
+![Node](https://img.shields.io/badge/node-22-339933) [![CI](https://img.shields.io/badge/CI-CNB_pipelines-6E56CF)](https://cnb.cool/tonykw12/xingling/-/build)
+
+
 **一部中文科幻奇幻史诗 · 沉浸式阅读站 · 互动叙事游戏**
 
 *星灵纪元，权能觉醒 —— 在拉提麦尔星系，寻找传说中的星之键*
