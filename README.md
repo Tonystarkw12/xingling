@@ -22,6 +22,12 @@
 
 ---
 
+
+## 宣传视频
+
+[![xingling promo](xingling-web/src/assets/hero.png)](xingling-web/public/videos/xingling-promo.mp4)
+*▶ 点击海报观看宣传视频（mp4）*
+
 ## 🌌 项目简介
 
 《星灵》是一个**内容 + 产品双轨**的创作工程：
