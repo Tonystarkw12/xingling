@@ -1,8 +1,15 @@
 import Phaser from 'phaser';
 import { clearSave, loadSave, sceneForCheckpoint } from '../data/SaveSystem';
+import { loadSettings } from '../data/SettingsSystem';
+import { GamepadInput, type DpadDir } from '../input/GamepadInput';
 
 export class TitleScreen extends Phaser.Scene {
   private isStarting: boolean = false;
+  private gamepad?: GamepadInput;
+  private navActions: (() => void)[] = [];
+  private navBgs: Phaser.GameObjects.Rectangle[] = [];
+  private navColors: number[] = [];
+  private focusIndex = 0;
 
   constructor() {
     super({ key: 'TitleScreen' });
@@ -10,6 +17,10 @@ export class TitleScreen extends Phaser.Scene {
 
   init(): void {
     this.isStarting = false;
+    this.navActions = [];
+    this.navBgs = [];
+    this.navColors = [];
+    this.focusIndex = 0;
   }
 
   create(): void {
@@ -90,6 +101,11 @@ export class TitleScreen extends Phaser.Scene {
         clearSave();
         this.startScene('TutorialScene');
       }, 200, 42);
+
+      // Online PvP entry — below the main grid
+      this.createButton(cam.width / 2, cam.height * 0.92, '联机对战', 0x7c3aed, () => {
+        this.startScene('OnlineLobbyScene');
+      }, 240, 46);
     } else {
       this.createButton(cam.width / 2, cam.height * 0.62, '新游戏', 0x334155, () => {
         clearSave();
@@ -99,6 +115,10 @@ export class TitleScreen extends Phaser.Scene {
       this.createButton(cam.width / 2, cam.height * 0.72, '设置', 0x1e293b, () => {
         this.startScene('SettingsScene');
       });
+
+      this.createButton(cam.width / 2, cam.height * 0.82, '联机对战', 0x7c3aed, () => {
+        this.startScene('OnlineLobbyScene');
+      }, 240, 46);
     }
 
     if (hasProgress) {
@@ -124,6 +144,8 @@ export class TitleScreen extends Phaser.Scene {
 
     this.tweens.add({ targets: title, alpha: { from: 1, to: 0.85 }, duration: 2500, yoyo: true, repeat: -1 });
     this.createSnow(cam);
+
+    if (loadSettings().gamepadEnabled) this.setupGamepadNav();
   }
 
   private createButton(x: number, y: number, label: string, color: number, action: () => void, width?: number, height?: number): void {
@@ -132,6 +154,9 @@ export class TitleScreen extends Phaser.Scene {
     const button = this.add.rectangle(x, y, btnWidth, btnHeight, color)
       .setStrokeStyle(2, 0x818cf8)
       .setInteractive({ useHandCursor: true });
+    this.navBgs.push(button);
+    this.navColors.push(color);
+    this.navActions.push(action);
     const textSize = btnHeight >= 44 ? 19 : 16;
     const text = this.add.text(x, y, label, {
       fontSize: `${textSize}px`,
@@ -142,6 +167,33 @@ export class TitleScreen extends Phaser.Scene {
     text.setInteractive({ useHandCursor: true });
     button.on('pointerdown', action);
     text.on('pointerdown', action);
+  }
+
+  private setupGamepadNav(): void {
+    if (this.gamepad) return;
+    this.gamepad = new GamepadInput(this);
+    this.gamepad.onDirection((dir: DpadDir) => {
+      if (this.navActions.length === 0) return;
+      let next = this.focusIndex;
+      if (dir === 'up' || dir === 'left') next = (this.focusIndex - 1 + this.navActions.length) % this.navActions.length;
+      else if (dir === 'down' || dir === 'right') next = (this.focusIndex + 1) % this.navActions.length;
+      this.focusIndex = next;
+      this.applyNavFocus();
+    });
+    this.gamepad.onConfirm(() => {
+      this.navActions[this.focusIndex]?.();
+    });
+    this.gamepad.onCancel(() => {
+      // Cancel falls back to starting a new game, mirroring Enter.
+      if (!this.isStarting) this.startScene('TutorialScene');
+    });
+    this.applyNavFocus();
+  }
+
+  private applyNavFocus(): void {
+    this.navBgs.forEach((bg, index) => {
+      bg.setFillStyle(index === this.focusIndex ? 0x6366f1 : this.navColors[index]);
+    });
   }
 
   private startScene(key: string): void {

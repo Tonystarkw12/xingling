@@ -1,0 +1,13 @@
+{
+  "name": "xingling-game-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal WebSocket relay for xingling-game PvP online mode",
+  "scripts": {
+    "start": "node relay.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

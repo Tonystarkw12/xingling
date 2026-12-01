@@ -58,6 +58,25 @@ export class ChoicePanel extends Phaser.GameObjects.Container {
     this.setVisible(false);
   }
 
+  /** Move the gamepad focus by a direction (wraps around). */
+  moveFocus(dir: 'up' | 'down' | 'left' | 'right'): void {
+    if (this.currentOptions.length === 0) return;
+    const n = this.currentOptions.length;
+    let next = this.selectedIndex;
+    if (dir === 'up' || dir === 'left') next = (this.selectedIndex - 1 + n) % n;
+    else next = (this.selectedIndex + 1) % n;
+    this.selectedIndex = next;
+    this.highlightButton(next);
+  }
+
+  /** Confirm the currently focused choice (A button). */
+  confirmFocus(): void {
+    const option = this.currentOptions[this.selectedIndex];
+    if (option) this.emit('selected', this.selectedIndex, option.text);
+  }
+
+  get focusIndex(): number { return this.selectedIndex; }
+
   private clearButtons(): void {
     this.buttons.forEach((b) => b.destroy());
     this.buttons = [];

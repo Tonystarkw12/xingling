@@ -13,6 +13,7 @@ export class Card extends Phaser.GameObjects.Container {
   private costText!: Phaser.GameObjects.Text;
   private descText!: Phaser.GameObjects.Text;
   private isHovered: boolean = false;
+  private isFocused: boolean = false;
   private originalY: number = 0;
   private isPlayable: boolean = true;
   private cooldownRemaining: number;
@@ -230,6 +231,44 @@ export class Card extends Phaser.GameObjects.Container {
       this.setAlpha(0.5);
       this.bg.removeInteractive();
     }
+  }
+
+  /** Gamepad focus highlight — mirrors the hover lift with a yellow stroke. */
+  setFocused(focused: boolean): void {
+    this.isFocused = focused;
+    if (!this.isPlayable) return;
+    if (focused) {
+      this.bg.setStrokeStyle(3, 0xfde047, 1);
+      this.scene.tweens.add({
+        targets: this,
+        y: this.originalY - 30,
+        scaleX: 1.15,
+        scaleY: 1.15,
+        duration: 120,
+        ease: 'Cubic.easeOut',
+      });
+    } else if (!this.isHovered) {
+      this.bg.setStrokeStyle(2, 0x6366f1, 1);
+      this.scene.tweens.add({
+        targets: this,
+        y: this.originalY,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 120,
+        ease: 'Cubic.easeOut',
+      });
+    }
+  }
+
+  /** Confirm the focused/hovered card (A button). */
+  confirm(): void {
+    if (!this.isPlayable) return;
+    this.hideTooltip();
+    this.emit('cardPlayed', this.cardData);
+  }
+
+  get isPlayableNow(): boolean {
+    return this.isPlayable;
   }
 
   playCardAnimation(targetX: number, targetY: number, onComplete: () => void): void {

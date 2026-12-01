@@ -1,5 +1,15 @@
 import Phaser from 'phaser';
 import { loadSettings, saveSettings, getDefaultSettings, getResolutionSize, type GameSettings } from '../data/SettingsSystem';
+import { GamepadInput, type DpadDir } from '../input/GamepadInput';
+
+interface NavEntry {
+  bg?: Phaser.GameObjects.GameObject;
+  color?: number;
+  onConfirm: () => void;
+  onFocus?: () => void;
+  adjustLeft?: () => void;
+  adjustRight?: () => void;
+}
 
 /**
  * Settings Scene — volume sliders, text speed, toggles.
@@ -7,6 +17,9 @@ import { loadSettings, saveSettings, getDefaultSettings, getResolutionSize, type
  */
 export class SettingsScene extends Phaser.Scene {
   private settings!: GameSettings;
+  private gamepad?: GamepadInput;
+  private nav: NavEntry[] = [];
+  private focusIndex = 0;
 
   constructor() {
     super({ key: 'SettingsScene' });
@@ -15,6 +28,8 @@ export class SettingsScene extends Phaser.Scene {
   create(): void {
     const cam = this.cameras.main;
     this.settings = loadSettings();
+    this.nav = [];
+    this.focusIndex = 0;
 
     // Background
     this.add.rectangle(cam.width / 2, cam.height / 2, cam.width, cam.height, 0x080816);
@@ -81,7 +96,46 @@ export class SettingsScene extends Phaser.Scene {
       this.goBack();
     });
 
+    if (loadSettings().gamepadEnabled) this.setupGamepadNav();
+
     cam.fadeIn(300, 0, 0, 0);
+  }
+
+  private setupGamepadNav(): void {
+    if (this.gamepad) return;
+    this.gamepad = new GamepadInput(this);
+    this.gamepad.onDirection((dir: DpadDir) => {
+      if (this.nav.length === 0) return;
+      if (dir === 'left') { this.nav[this.focusIndex].adjustLeft?.(); return; }
+      if (dir === 'right') { this.nav[this.focusIndex].adjustRight?.(); return; }
+      let next = this.focusIndex;
+      if (dir === 'up') next = (this.focusIndex - 1 + this.nav.length) % this.nav.length;
+      else if (dir === 'down') next = (this.focusIndex + 1) % this.nav.length;
+      this.focusIndex = next;
+      this.applyNavFocus();
+    });
+    this.gamepad.onConfirm(() => {
+      this.nav[this.focusIndex]?.onConfirm();
+    });
+    this.gamepad.onCancel(() => this.goBack());
+    this.applyNavFocus();
+  }
+
+  private applyNavFocus(): void {
+    this.nav.forEach((entry, index) => {
+      if (entry.bg && entry.color !== undefined) {
+        (entry.bg as unknown as Phaser.GameObjects.Rectangle).setFillStyle(index === this.focusIndex ? 0x6366f1 : entry.color);
+      }
+      entry.onFocus?.();
+    });
+  }
+
+  private sliderStep(key: keyof GameSettings, delta: number, updateVisual: (value: number) => void): void {
+    const current = this.settings[key] as number;
+    const value = Math.round(Math.max(0, Math.min(100, current + delta)));
+    (this.settings as any)[key] = value;
+    saveSettings(this.settings);
+    updateVisual(value);
   }
 
   private createSectionLabel(x: number, y: number, text: string): number {
@@ -151,6 +205,15 @@ export class SettingsScene extends Phaser.Scene {
       updateVisual(value);
     });
 
+    // Gamepad nav entry for this slider
+    this.nav.push({
+      bg: thumb,
+      color: 0xc4b5fd,
+      onConfirm: () => {},
+      adjustLeft: () => this.sliderStep(key, -5, updateVisual),
+      adjustRight: () => this.sliderStep(key, 5, updateVisual),
+    });
+
     // Drag thumb
     this.input.setDraggable(thumb);
     thumb.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number) => {
@@ -189,6 +252,16 @@ export class SettingsScene extends Phaser.Scene {
         saveSettings(this.settings);
         this.scene.restart();
       });
+
+      this.nav.push({
+        bg,
+        color: isActive ? 0x4338ca : 0x1e293b,
+        onConfirm: () => {
+          this.settings.textSpeed = val;
+          saveSettings(this.settings);
+          this.scene.restart();
+        },
+      });
     });
   }
 
@@ -214,24 +287,37 @@ export class SettingsScene extends Phaser.Scene {
     const knobX = isActive ? toggleX + 11 : toggleX - 11;
     const knob = this.add.circle(knobX, y, 10, 0xffffff);
 
-    bg.on('pointerdown', () => {
-      const newVal = !(this.settings[key] as boolean);
-      (this.settings as any)[key] = newVal;
-      saveSettings(this.settings);
+    bg.on('pointerdown', () => this.toggleSetting(key, bg, knob, toggleX));
 
-      bg.setFillStyle(newVal ? 0x6366f1 : 0x334155, 0.9);
-      bg.setStrokeStyle(2, newVal ? 0x818cf8 : 0x475569);
-      knob.x = newVal ? toggleX + 11 : toggleX - 11;
-
-      // Fullscreen toggle
-      if (key === 'fullscreen') {
-        if (newVal) {
-          this.scale.startFullscreen();
-        } else {
-          this.scale.stopFullscreen();
-        }
-      }
+    this.nav.push({
+      bg,
+      color: isActive ? 0x6366f1 : 0x334155,
+      onConfirm: () => this.toggleSetting(key, bg, knob, toggleX),
     });
+  }
+
+  private toggleSetting(
+    key: keyof GameSettings,
+    bg: Phaser.GameObjects.Rectangle,
+    knob: Phaser.GameObjects.Arc,
+    toggleX: number,
+  ): void {
+    const newVal = !(this.settings[key] as boolean);
+    (this.settings as any)[key] = newVal;
+    saveSettings(this.settings);
+
+    bg.setFillStyle(newVal ? 0x6366f1 : 0x334155, 0.9);
+    bg.setStrokeStyle(2, newVal ? 0x818cf8 : 0x475569);
+    knob.x = newVal ? toggleX + 11 : toggleX - 11;
+
+    // Fullscreen toggle
+    if (key === 'fullscreen') {
+      if (newVal) {
+        this.scale.startFullscreen();
+      } else {
+        this.scale.stopFullscreen();
+      }
+    }
   }
 
   private createResolutionSelector(x: number, y: number): void {
@@ -260,10 +346,21 @@ export class SettingsScene extends Phaser.Scene {
       bg.on('pointerdown', () => {
         this.settings.resolution = opt.value;
         saveSettings(this.settings);
-        // Apply new resolution
         const { width, height } = getResolutionSize(opt.value);
         this.scale.setGameSize(width, height);
         this.scene.restart();
+      });
+
+      this.nav.push({
+        bg,
+        color: isActive ? 0x4338ca : 0x1e293b,
+        onConfirm: () => {
+          this.settings.resolution = opt.value;
+          saveSettings(this.settings);
+          const { width, height } = getResolutionSize(opt.value);
+          this.scale.setGameSize(width, height);
+          this.scene.restart();
+        },
       });
     });
   }
@@ -286,6 +383,8 @@ export class SettingsScene extends Phaser.Scene {
     bg.on('pointerover', () => bg.setFillStyle(0x6366f1));
     bg.on('pointerout', () => bg.setFillStyle(color));
     bg.on('pointerdown', action);
+
+    this.nav.push({ bg, color, onConfirm: action });
   }
 
   private goBack(): void {

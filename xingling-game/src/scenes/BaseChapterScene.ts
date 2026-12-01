@@ -3,6 +3,7 @@ import { DialogueBox, type DialogueBoxConfig } from '../ui/DialogueBox';
 import { CharacterPortrait, type PortraitConfig } from '../ui/CharacterPortrait';
 import { ChoicePanel, type ChoiceDisplayOption } from '../ui/ChoicePanel';
 import { loadSettings, textSpeedToDelay } from '../data/SettingsSystem';
+import { GamepadInput } from '../input/GamepadInput';
 
 // ============================================================================
 // TYPES
@@ -59,6 +60,8 @@ export abstract class BaseChapterScene extends Phaser.Scene {
 
   // Currently playing voice line (stopped when the next voice starts, on skip, or on shutdown)
   private currentVoice?: Phaser.Sound.BaseSound;
+
+  private gamepad?: GamepadInput;
 
   protected characters: Map<string, CharacterConfig> = new Map();
   protected activeCharacters: Map<string, CharacterPortrait> = new Map();
@@ -156,10 +159,28 @@ export abstract class BaseChapterScene extends Phaser.Scene {
     const enterKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
     const spaceKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
-    enterKey?.on('down', () => {
+    spaceKey?.on('down', () => {
       if (this.isChoiceActive) return;
       if (this.isWaitingForInput) this.handleDialogueInput();
     });
+
+    // ── Gamepad: A = advance, B/Back = skip, d-pad = move choice focus ──
+    if (loadSettings().gamepadEnabled) {
+      this.gamepad = new GamepadInput(this);
+      this.gamepad.onConfirm(() => {
+        if (this.isChoiceActive) {
+          this.choicePanel?.confirmFocus();
+        } else if (this.isWaitingForInput) {
+          this.handleDialogueInput();
+        }
+      });
+      this.gamepad.onCancel(() => {
+        if (!this.isChoiceActive) this.skipToNextChoice();
+      });
+      this.gamepad.onDirection((dir) => {
+        if (this.isChoiceActive) this.choicePanel?.moveFocus(dir);
+      });
+    }
 
     spaceKey?.on('down', () => {
       if (this.isChoiceActive) return;

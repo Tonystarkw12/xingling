@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { GamepadInput, type DpadDir } from '../input/GamepadInput';
 
 export interface PauseMenuConfig {
   onResume?: () => void;
@@ -16,6 +17,12 @@ export class PauseMenu {
   private container: Phaser.GameObjects.Container;
   private isOpen: boolean = false;
   private config: PauseMenuConfig;
+
+  private btnBgs: Phaser.GameObjects.Rectangle[] = [];
+  private btnActions: (() => void)[] = [];
+  private btnColors: number[] = [];
+  private focusIndex = 0;
+  private gamepad?: GamepadInput;
 
   constructor(scene: Phaser.Scene, config: PauseMenuConfig = {}) {
     this.scene = scene;
@@ -81,11 +88,15 @@ export class PauseMenu {
     this.container.setVisible(true);
     this.container.setAlpha(0);
     this.scene.tweens.add({ targets: this.container, alpha: 1, duration: 200 });
+    this.setupGamepadNav();
+    this.applyFocus();
   }
 
   close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.gamepad?.clear();
+    this.gamepad = undefined;
     this.scene.tweens.add({
       targets: this.container,
       alpha: 0,
@@ -93,6 +104,33 @@ export class PauseMenu {
       onComplete: () => this.container.setVisible(false),
     });
     this.config.onResume?.();
+  }
+
+  private setupGamepadNav(): void {
+    if (this.gamepad) return;
+    this.gamepad = new GamepadInput(this.scene);
+    this.gamepad.onDirection((dir: DpadDir) => {
+      if (!this.isOpen || this.btnActions.length === 0) return;
+      let next = this.focusIndex;
+      if (dir === 'up' || dir === 'left') next = (this.focusIndex - 1 + this.btnActions.length) % this.btnActions.length;
+      else if (dir === 'down' || dir === 'right') next = (this.focusIndex + 1) % this.btnActions.length;
+      this.focusIndex = next;
+      this.applyFocus();
+    });
+    this.gamepad.onConfirm(() => {
+      if (!this.isOpen) return;
+      this.btnActions[this.focusIndex]?.();
+    });
+    this.gamepad.onCancel(() => {
+      if (this.isOpen) this.close();
+    });
+  }
+
+  private applyFocus(): void {
+    this.btnBgs.forEach((bg, index) => {
+      if (index === this.focusIndex) bg.setFillStyle(0x6366f1);
+      else bg.setFillStyle(this.btnColors[index]);
+    });
   }
 
   getIsOpen(): boolean {
@@ -122,6 +160,9 @@ export class PauseMenu {
       .setStrokeStyle(2, 0x818cf8, 0.6)
       .setInteractive({ useHandCursor: true });
     this.container.add(bg);
+    this.btnBgs.push(bg);
+    this.btnColors.push(color);
+    this.btnActions.push(action);
 
     const text = this.scene.add.text(x, y, label, {
       fontSize: '17px', fontFamily: '"Noto Serif SC", serif',

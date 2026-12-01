@@ -14,6 +14,7 @@ import { Chapter1Scene } from './scenes/Chapter1Scene';
 import { SquadBattleScene } from './scenes/SquadBattleScene';
 import { ChapterCompleteScene } from './scenes/ChapterCompleteScene';
 import { TutorialScene } from './scenes/TutorialScene';
+import { OnlineLobbyScene } from './scenes/OnlineLobbyScene';
 
 // Apply saved resolution (or use default)
 const settings = loadSettings();
@@ -51,3 +52,4 @@ game.scene.add('TutorialScene', TutorialScene);
 game.scene.add('Chapter1Scene', Chapter1Scene);
 game.scene.add('BattleScene', SquadBattleScene);
 game.scene.add('ChapterCompleteScene', ChapterCompleteScene);
+game.scene.add('OnlineLobbyScene', OnlineLobbyScene);

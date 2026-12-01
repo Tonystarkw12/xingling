@@ -6,6 +6,7 @@ export interface GameSettings {
   autoAdvance: boolean;    // 自动播放对话
   fullscreen: boolean;     // 全屏模式
   resolution: '720p' | '1080p' | 'native';  // 分辨率预设
+  gamepadEnabled: boolean; // 手柄支持开关
 }
 
 const SETTINGS_KEY = 'xingling-settings';
@@ -18,6 +19,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   autoAdvance: false,
   fullscreen: false,
   resolution: 'native',
+  gamepadEnabled: true,
 };
 
 export function loadSettings(): GameSettings {
@@ -33,6 +35,7 @@ export function loadSettings(): GameSettings {
       autoAdvance: parsed.autoAdvance === true,
       fullscreen: parsed.fullscreen === true,
       resolution: parsed.resolution && ['720p', '1080p', 'native'].includes(parsed.resolution) ? parsed.resolution as GameSettings['resolution'] : DEFAULT_SETTINGS.resolution,
+      gamepadEnabled: parsed.gamepadEnabled !== false,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
