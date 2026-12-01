@@ -24,6 +24,8 @@ $:
           script: cd xingling-game && npx tsc --noEmit
         - name: build
           script: cd xingling-game && npm run build
+        - name: server check
+          script: cd xingling-game/server && npm ci --registry=https://mirrors.cloud.tencent.com/npm/ && node --check relay.mjs
 
   tag_push:
     - name: release
