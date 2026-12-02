@@ -1,0 +1,330 @@
+# Unified client build and release pipeline.
+# Configure repository/environment variable VITE_WS_URL to override the default below.
+name: Clients
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VITE_WS_URL: ${{ vars.VITE_WS_URL || 'wss://xingling.201014.xyz/ws' }}
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+            bundle: nsis
+            artifact: xingling-0.1.2-windows-x64-setup.exe
+            output: '**/*-setup.exe'
+          - os: ubuntu-latest
+            name: linux-x86_64
+            bundle: appimage
+            artifact: xingling-0.1.2-linux-x86_64.AppImage
+            output: '**/*.AppImage'
+          - os: macos-15-arm64
+            name: macos-arm64
+            bundle: dmg
+            artifact: xingling-0.1.2-macos-arm64.dmg
+            output: '**/*.dmg'
+            target: aarch64-apple-darwin
+          - os: macos-15
+            name: macos-x64
+            bundle: dmg
+            artifact: xingling-0.1.2-macos-x64.dmg
+            output: '**/*.dmg'
+            target: x86_64-apple-darwin
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # master
+        with:
+          workspaces: src-tauri -> target
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: Build game
+        working-directory: xingling-game
+        run: |
+          npm ci
+          npm run build
+      - name: Install desktop dependencies
+        run: npm ci
+      - name: Build desktop client
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          args=(build --bundles "${{ matrix.bundle }}")
+          if [ -n "${{ matrix.target }}" ]; then
+            args+=(--target "${{ matrix.target }}")
+            args+=(--config '{"bundle":{"macOS":{"signingIdentity":"-"}}}')
+          fi
+          npx tauri "${args[@]}"
+      - name: Collect artifact
+        shell: bash
+        env:
+          ARTIFACT_NAME: ${{ matrix.artifact }}
+          OUTPUT_PATTERN: ${{ matrix.output }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          search_dir=src-tauri/target
+          if [ -n "$TARGET" ]; then
+            search_dir="$search_dir/$TARGET/release/bundle"
+          fi
+          matches=()
+          while IFS= read -r -d '' file; do
+            matches+=("$file")
+          done < <(find "$search_dir" -type f -name "$(basename "$OUTPUT_PATTERN")" -print0)
+          if [ "${#matches[@]}" -ne 1 ]; then
+            echo "Expected one bundle, found ${#matches[@]} in $search_dir" >&2
+            exit 1
+          fi
+          mkdir -p artifacts
+          cp "${matches[0]}" "artifacts/$ARTIFACT_NAME"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ matrix.name }}
+          path: artifacts/${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android (unsigned release APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      - name: Select SDK packages
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Build game
+        working-directory: xingling-game
+        run: |
+          npm ci
+          npm run build
+      - name: Sync Android assets
+        working-directory: xingling-game
+        run: bash android-app/sync-dist.sh
+      - name: Prepare debug signing
+        working-directory: xingling-game/android-app
+        run: |
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/android-signing/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000
+          # The Android project signs release with the standard debug configuration.
+          # Seed Gradle's expected debug keystore deterministically.
+          mkdir -p "$HOME/.android"
+          cp "$RUNNER_TEMP/android-signing/debug.keystore" "$HOME/.android/debug.keystore"
+          # Fallback for projects without an explicit release signing configuration.
+          if ! grep -q 'signingConfigs' app/build.gradle*; then
+            python3 - <<'PY'
+          from pathlib import Path
+          path = Path('app/build.gradle')
+          if not path.exists():
+              path = Path('app/build.gradle.kts')
+          text = path.read_text()
+          if path.suffix == '.kts':
+              old = '    buildTypes {\n        release {'
+              new = ('    signingConfigs {\n'
+                     '        create("release") {\n'
+                     '            storeFile file(project.findProperty("RELEASE_STORE_FILE"))\n'
+                     '            storePassword project.findProperty("RELEASE_STORE_PASSWORD")\n'
+                     '            keyAlias project.findProperty("RELEASE_KEY_ALIAS")\n'
+                     '            keyPassword project.findProperty("RELEASE_KEY_PASSWORD")\n'
+                     '        }\n'
+                     '    }\n\n'
+                     '    buildTypes {\n        release {\n            signingConfig signingConfigs.getByName("release")')
+          else:
+              old = '    buildTypes {\n        release {'
+              new = ('    signingConfigs {\n'
+                     '        release {\n'
+                     '            storeFile file(project.findProperty("RELEASE_STORE_FILE"))\n'
+                     '            storePassword project.findProperty("RELEASE_STORE_PASSWORD")\n'
+                     '            keyAlias project.findProperty("RELEASE_KEY_ALIAS")\n'
+                     '            keyPassword project.findProperty("RELEASE_KEY_PASSWORD")\n'
+                     '        }\n'
+                     '    }\n\n'
+                     '    buildTypes {\n        release {\n            signingConfig signingConfigs.getByName("release")')
+          if old not in text:
+              raise SystemExit('Unable to locate release buildType; configure signing in app/build.gradle manually')
+          path.write_text(text.replace(old, new, 1))
+          PY
+          fi
+      - name: Build APK
+        working-directory: xingling-game/android-app
+        run: ./gradlew assembleRelease
+      - name: Collect APK
+        shell: bash
+        run: |
+          matches=()
+          while IFS= read -r -d '' file; do
+            matches+=("$file")
+          done < <(find app/build/outputs/apk/release -type f -name '*.apk' -print0)
+          if [ "${#matches[@]}" -ne 1 ]; then
+            echo "Expected one release APK, found ${#matches[@]}" >&2
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp "${matches[0]}" "$GITHUB_WORKSPACE/artifacts/xingling-0.1.2-android.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android
+          path: artifacts/xingling-0.1.2-android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iOS (unsigned)
+    runs-on: macos-15-arm64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build game
+        working-directory: xingling-game
+        run: |
+          npm ci
+          npm run build
+      - name: Sync iOS assets
+        working-directory: xingling-game
+        run: bash ios/sync-dist.sh
+      - name: Generate Xcode project
+        working-directory: xingling-game/ios
+        run: xcodegen generate --spec xcodegen.yml
+      - name: Archive app
+        working-directory: xingling-game/ios
+        run: |
+          xcodebuild archive \
+            -project xingling.xcodeproj \
+            -scheme xingling \
+            -configuration Release \
+            -archivePath build/xingling.xcarchive \
+            -destination 'generic/iOS Device' \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package unsigned IPA
+        working-directory: xingling-game/ios
+        run: |
+          # xcodebuild -exportArchive requires signing even for unsigned archives.
+          # An IPA is a zip archive; package the unsigned app directly instead.
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/xingling.xcarchive/Products/Applications/xingling.app build/ipa/Payload/
+          cd build/ipa
+          zip -qr ../xingling-unsigned.ipa Payload
+      - name: Collect IPA
+        working-directory: xingling-game/ios
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp build/xingling-unsigned.ipa "$GITHUB_WORKSPACE/artifacts/xingling-0.1.2-ios-unsigned.ipa"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios
+          path: artifacts/xingling-0.1.2-ios-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  harmony:
+    name: HarmonyOS (unsigned HAP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install HarmonyOS SDK
+        # Third-party ErBWs/ohos-sdk release 6.1.1.280; official mirror is unavailable.
+        # setup-ohos verifies the downloaded SDK archive against its .sha256 manifest.
+        uses: ErBWs/setup-ohos@4dbb63025116eb6165ceac58a4bf47cbdc5ac721 # v2
+        with:
+          version: 6.1.1.280
+          cache: true
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev
+      - name: Build game
+        working-directory: xingling-game
+        run: |
+          npm ci
+          npm run build
+      - name: Sync Harmony assets
+        working-directory: xingling-game
+        run: bash harmony/sync-dist.sh
+      - name: Build HAP
+        working-directory: xingling-game
+        env:
+          COMMANDLINE_TOOLS: ${{ github.workspace }}/ohos-sdk/command-line-tools
+        run: bash harmony/build.sh
+      - name: Collect HAP
+        shell: bash
+        run: |
+          matches=()
+          while IFS= read -r -d '' file; do
+            matches+=("$file")
+          done < <(find harmony/entry/build -type f -name '*.hap' -print0)
+          if [ "${#matches[@]}" -ne 1 ]; then
+            echo "Expected one HAP, found ${#matches[@]}" >&2
+            exit 1
+          fi
+          mkdir -p artifacts
+          cp "${matches[0]}" artifacts/xingling-0.1.2-harmony-unsigned.hap
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: harmony
+          path: artifacts/xingling-0.1.2-harmony-unsigned.hap
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub release
+    needs: [desktop, android, ios, harmony]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate checksums
+        working-directory: artifacts
+        run: sha256sum -- * > SHA256SUMS
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

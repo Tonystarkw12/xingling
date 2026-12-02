@@ -4,7 +4,7 @@
 
 # ✦ 星灵 · Xingling
 
-![Node](https://img.shields.io/badge/node-22-339933) [![CI](https://img.shields.io/badge/CI-CNB_pipelines-6E56CF)](https://cnb.cool/tonykw12/xingling/-/build)
+![Node](https://img.shields.io/badge/node-22-339933) [![CI](https://img.shields.io/badge/CI-CNB_pipelines-6E56CF)](https://cnb.cool/tonykw12/xingling/-/build) [![Clients](https://github.com/Tonystarkw12/xingling/actions/workflows/clients.yml/badge.svg)](https://github.com/Tonystarkw12/xingling/actions/workflows/clients.yml)
 
 
 **一部中文科幻奇幻史诗 · 沉浸式阅读站 · 互动叙事游戏**
@@ -58,7 +58,7 @@
 | 🎙️ **全程语音** | 每幕角色配音 + BGM + 战斗音效 |
 | ⚔️ **卡牌战斗** | 技能卡组构筑、敌人图鉴、Boss 战 |
 | 🛡️ **养成系统** | 装备、卡牌升级、角色面板、存档系统 |
-| 🖥️ **跨平台** | Windows / macOS / Android 客户端 |
+| 🖥️ **跨平台** | Windows / macOS / Linux / Android / iOS / HarmonyOS 客户端 |
 
 ## 🖼️ 预览
 
@@ -73,15 +73,28 @@
 
 ## ⬇️ 客户端下载
 
-从 [GitHub Releases](https://github.com/Tonystarkw12/xingling/releases/latest) 获取最新版本：
+从 [GitHub Releases](https://github.com/Tonystarkw12/xingling/releases/latest) 获取最新版本（0.1.2）。每个 Release 同时提供 `SHA256SUMS` 校验文件：
 
-| 平台 | 文件 | 说明 |
+| 平台 | 文件 | 签名 / 安装说明 |
 |---|---|---|
-| 🪟 Windows | `*_x64-setup.exe` | NSIS 安装程序 |
-| 🍎 macOS | `.dmg` | 直接挂载安装 |
-| 🤖 Android | `app-debug.apk` | 测试包，需允许未知来源 |
+| 🪟 Windows x64 | `xingling-0.1.2-windows-x64-setup.exe` | NSIS 安装程序，未配置代码签名 |
+| 🍎 macOS Apple Silicon | `xingling-0.1.2-macos-arm64.dmg` | arm64 磁盘映像，ad-hoc 签名，未公证 |
+| 🍎 macOS Intel | `xingling-0.1.2-macos-x64.dmg` | x64 磁盘映像，ad-hoc 签名，未公证 |
+| 🐧 Linux x86_64 | `xingling-0.1.2-linux-x86_64.AppImage` | 添加执行权限后运行 |
+| 🤖 Android | `xingling-0.1.2-android.apk` | Release 构建，调试密钥签名；需允许未知来源 |
+| 📱 iOS | `xingling-0.1.2-ios-unsigned.ipa` | 未签名，需侧载工具；不能直接上架 App Store |
+| 🌈 HarmonyOS | `xingling-0.1.2-harmony-unsigned.hap` | 未签名，需开发者工具或兼容侧载方式 |
+
+macOS 未签名 / 未公证版本首次打开时，可能需要在「系统设置 → 隐私与安全性」中选择「仍要打开」。iOS、HarmonyOS 的未签名包不用于商店分发，仅用于开发验证。
 
 > 🇨🇳 中国大陆网络可经 [GitHub 下载镜像](https://ghproxy.201014.xyz/https://github.com/Tonystarkw12/xingling/releases/latest) 加速。
+
+### CI 与发布
+
+- **GitHub Actions**：`.github/workflows/clients.yml` 在推送 `master`、手动触发或推送 `v*` 标签时构建六端客户端。普通构建只上传 Actions Artifacts；只有 `v*` 标签推送在所有构建成功后创建 GitHub Release，并附带 `SHA256SUMS`。
+- **WebSocket 配置**：在 GitHub 仓库或 Environment 中设置 Variable `VITE_WS_URL`；未设置时使用 `wss://xingling.201014.xyz/ws`。
+- **CNB**：`.cnb.yml` 仅保留阅读站构建、游戏类型检查 / 构建和服务端语法检查，不再承担客户端发布。
+- **HarmonyOS SDK**：GitHub Actions 使用第三方 `ErBWs/ohos-sdk` 的 `6.1.1.280` 发布包（官方镜像当前不可用），`setup-ohos` 会依据发布包附带的 `.sha256` 清单校验下载内容。产物 `.hap` 未签名，仅用于开发验证。
 
 ## 🚀 快速开始
 
@@ -106,6 +119,17 @@ cd xingling-game
 bun install
 bun run dev
 ```
+
+**桌面客户端**（Tauri 2，先构建游戏）
+
+```bash
+cd xingling-game && npm ci && npm run build && cd ..
+npm ci
+npm run desktop:dev
+npm run desktop:build     # 当前平台安装包
+```
+
+**Android / iOS / HarmonyOS** 的构建说明与签名限制见各客户端目录 README 或上方 CI 说明。
 
 ## 🏗️ 技术架构
 

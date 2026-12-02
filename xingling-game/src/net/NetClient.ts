@@ -47,6 +47,8 @@ export class NetClient {
   private listeners = new Map<NetEvent, Set<Listener>>();
   private connected = false;
   private url = WS_URL;
+  /** Messages sent before the socket is OPEN, flushed in order on connect. */
+  private pending: string[] = [];
 
   /** Override the relay URL (e.g. from a lobby input). */
   setUrl(url: string): void {
@@ -68,9 +70,14 @@ export class NetClient {
     this.ws.onopen = () => {
       this.connected = true;
       this.emit('connect', { type: 'room' });
+      // The lobby may call createRoom()/joinRoom() immediately after connect().
+      // Flush those now instead of silently dropping them while CONNECTING.
+      const queued = this.pending.splice(0);
+      queued.forEach((data) => this.ws?.send(data));
     };
     this.ws.onclose = () => {
       this.connected = false;
+      this.pending = [];
       this.emit('disconnect', { type: 'opponentLeft', reason: 'disconnected' });
     };
     this.ws.onerror = () => {
@@ -91,6 +98,7 @@ export class NetClient {
     this.ws?.close();
     this.ws = undefined;
     this.connected = false;
+    this.pending = [];
   }
 
   /** Create a room (becomes P1, protagonist squad). */
@@ -124,8 +132,13 @@ export class NetClient {
   }
 
   private send(msg: NetMessage): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(JSON.stringify(msg));
+    const data = JSON.stringify(msg);
+    if (!this.ws) return;
+    if (this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(data);
+    } else if (this.ws.readyState === WebSocket.CONNECTING) {
+      this.pending.push(data);
+    }
   }
 
   on(event: NetEvent, cb: Listener): void {

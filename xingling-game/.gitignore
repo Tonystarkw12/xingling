@@ -7,6 +7,15 @@ harmony/entry/.hvigor/
 
 ios/Sources/xingling/dist/
 ios/build/
+ios/.bsp/
+ios/.build/
+ios/xtool/
+
+# === Android ===
+android-app/local.properties
+android-app/.gradle/
+android-app/app/build/
+android-app/app/src/main/assets/www/
 
 # === 通用 ===
 node_modules/

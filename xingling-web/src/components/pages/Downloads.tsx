@@ -65,6 +65,22 @@ const PLATFORM_META: Record<
     spotlight: 'rgba(245, 158, 11, 0.22)',
     gradient: 'from-amber-500 to-amber-400 shadow-amber-500/25',
   },
+  iOS: {
+    icon: Smartphone,
+    accent: 'text-sky-400',
+    ring: 'border-sky-500/30',
+    chip: 'bg-sky-500/10 text-sky-300 border-sky-500/20',
+    spotlight: 'rgba(14, 165, 233, 0.22)',
+    gradient: 'from-sky-500 to-blue-400 shadow-sky-500/25',
+  },
+  HarmonyOS: {
+    icon: Smartphone,
+    accent: 'text-rose-400',
+    ring: 'border-rose-500/30',
+    chip: 'bg-rose-500/10 text-rose-300 border-rose-500/20',
+    spotlight: 'rgba(244, 63, 94, 0.22)',
+    gradient: 'from-rose-500 to-pink-400 shadow-rose-500/25',
+  },
 };
 
 const INSTALL_GUIDES: { title: string; steps: string[] }[] = [
@@ -98,6 +114,22 @@ const INSTALL_GUIDES: { title: string; steps: string[] }[] = [
       '在系统设置中允许「安装未知来源应用」',
       '下载 .apk 安装包并确认安装',
       '安装完成后桌面会出现「星灵」图标',
+    ],
+  },
+  {
+    title: 'iOS',
+    steps: [
+      '当前 Release 提供未签名 IPA，需使用 AltStore / Sideloadly 等工具重签名',
+      '按工具提示导入 IPA 并选择本机签名证书',
+      '在「设置 → 通用 → VPN 与设备管理」中信任开发者',
+    ],
+  },
+  {
+    title: 'HarmonyOS',
+    steps: [
+      '当前 Release 提供未签名 HAP，需使用开发者工具签名后安装',
+      '将 HAP 导入签名工具并配置调试证书与设备 profile',
+      '通过 hdc 安装到 HarmonyOS 设备',
     ],
   },
 ];
@@ -147,7 +179,7 @@ export function Downloads() {
 
         <div className="flex justify-center mt-2">
           <BlurText
-            text="✦ 一体化客户端 · 离线游玩 · 全平台四端同步 ✦"
+            text="✦ 一体化客户端 · 离线游玩 · 桌面与移动六端同步 ✦"
             delay={30}
             className="text-sm md:text-base text-text-secondary text-center font-medium"
             animateBy="words"
@@ -205,7 +237,7 @@ export function Downloads() {
                         <Cpu className="w-3.5 h-3.5" />
                         体积
                       </span>
-                      <span className="text-text-primary font-mono">{formatBytes(pkg.sizeBytes)}</span>
+                      <span className="text-text-primary font-mono">{pkg.sizeBytes === null ? '以 Release 为准' : formatBytes(pkg.sizeBytes)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-text-secondary shrink-0">文件名</span>

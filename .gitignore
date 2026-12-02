@@ -6,6 +6,11 @@
 node_modules/
 dist/
 
+# === Tauri desktop ===
+src-tauri/target/
+src-tauri/gen/schemas/
+local.properties
+
 # === Index/intelligence tools ===
 .gitnexus/
 .repowise/

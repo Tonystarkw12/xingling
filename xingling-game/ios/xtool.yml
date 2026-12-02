@@ -1,2 +1,5 @@
 version: 1
 bundleID: com.tony.xingling
+# xtool 1.x currently ignores these fields; xcodegen.yml uses them for CI builds.
+versionName: 0.1.2
+versionCode: 2

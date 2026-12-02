@@ -2,6 +2,7 @@
 
 import PackageDescription
 
+// App version is mirrored in xtool.yml and CI's xcodegen.yml.
 let package = Package(
     name: "xingling",
     platforms: [
