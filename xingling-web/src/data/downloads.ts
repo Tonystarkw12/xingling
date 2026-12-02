@@ -11,6 +11,9 @@
 /** 大体积资源分发源（R2 自定义域名） */
 export const ASSET_ORIGIN = 'https://dl.xingling.201014.xyz';
 
+/** 客户端安装包由 GitHub Actions 发布到 GitHub Release */
+export const CLIENT_ORIGIN = 'https://github.com/Tonystarkw12/xingling/releases/download';
+
 export type ClientPlatform = 'macOS' | 'Windows' | 'Linux' | 'Android' | 'iOS' | 'HarmonyOS';
 
 export interface ClientPackage {
@@ -44,7 +47,7 @@ export const clientPackages: ClientPackage[] = [
     sizeBytes: null,
     fileType: 'Apple 磁盘映像 (.dmg)',
     note: 'Apple Silicon 原生构建，双击映像后拖入应用程序目录即可。',
-    url: `${ASSET_ORIGIN}/clients/xingling-0.1.2-macos-arm64.dmg`,
+    url: `${CLIENT_ORIGIN}/v0.1.2/xingling-0.1.2-macos-arm64.dmg`,
   },
   {
     id: 'windows-x64',
@@ -55,7 +58,7 @@ export const clientPackages: ClientPackage[] = [
     sizeBytes: null,
     fileType: 'NSIS 安装程序 (.exe)',
     note: 'Windows 10/11 64 位。运行安装程序后可从开始菜单启动「星灵」。',
-    url: `${ASSET_ORIGIN}/clients/xingling-0.1.2-windows-x64-setup.exe`,
+    url: `${CLIENT_ORIGIN}/v0.1.2/xingling-0.1.2-windows-x64-setup.exe`,
   },
   {
     id: 'linux-x86_64',
@@ -66,7 +69,7 @@ export const clientPackages: ClientPackage[] = [
     sizeBytes: null,
     fileType: 'AppImage 可执行镜像',
     note: '赋予执行权限后双击运行：chmod +x *.AppImage && ./xingling-0.1.2-linux-x86_64.AppImage',
-    url: `${ASSET_ORIGIN}/clients/xingling-0.1.2-linux-x86_64.AppImage`,
+    url: `${CLIENT_ORIGIN}/v0.1.2/xingling-0.1.2-linux-x86_64.AppImage`,
   },
   {
     id: 'android',
@@ -77,7 +80,7 @@ export const clientPackages: ClientPackage[] = [
     sizeBytes: null,
     fileType: 'Android 安装包 (.apk)',
     note: 'Release 构建，仅使用调试密钥签名；需在系统设置中允许「安装未知来源应用」。',
-    url: `${ASSET_ORIGIN}/clients/xingling-0.1.2-android.apk`,
+    url: `${CLIENT_ORIGIN}/v0.1.2/xingling-0.1.2-android.apk`,
   },
   {
     id: 'ios',
@@ -88,7 +91,7 @@ export const clientPackages: ClientPackage[] = [
     sizeBytes: null,
     fileType: '未签名 iOS 安装包 (.ipa)',
     note: '仅用于侧载工具安装；未包含 Apple 签名或公证，无法直接通过 App Store 分发。',
-    url: `${ASSET_ORIGIN}/clients/xingling-0.1.2-ios-unsigned.ipa`,
+    url: `${CLIENT_ORIGIN}/v0.1.2/xingling-0.1.2-ios-unsigned.ipa`,
   },
   {
     id: 'harmonyos',
@@ -99,7 +102,7 @@ export const clientPackages: ClientPackage[] = [
     sizeBytes: null,
     fileType: '未签名鸿蒙安装包 (.hap)',
     note: '需通过开发者工具或支持未签名 HAP 的侧载方式安装；不包含华为签名。',
-    url: `${ASSET_ORIGIN}/clients/xingling-0.1.2-harmony-unsigned.hap`,
+    url: `${CLIENT_ORIGIN}/v0.1.2/xingling-0.1.2-harmony-unsigned.hap`,
   },
 ];
 
