@@ -29,7 +29,7 @@ xt() {
 }
 
 # SDK 未装时直接报清晰错误，避免无谓构建
-if ! xt "sdk status" | grep -q "Installed"; then
+if ! xt "sdk status" | grep -qi "installed"; then
   echo "[ios-build] Darwin Swift SDK 未安装。" >&2
   echo "[ios-build] 请先执行: xtool sdk install /path/to/Xcode.xip --slim" >&2
   exit 1
@@ -38,9 +38,12 @@ fi
 # --sign 需 Apple 开发者认证；未认证时退化为不签名的 app/ipa
 if xt "auth status" | grep -q "Logged in"; then
   xt "dev build -c release --sign --ipa"
-  echo "[ios-build] IPA: $ROOT/ios/build/xingling.ipa"
 else
   echo "[ios-build] 未认证，构建未签名 IPA"
   xt "dev build -c release --ipa"
-  echo "[ios-build] IPA: $ROOT/ios/build/"
 fi
+
+# xtool 的 IPA 产物路径在 ios/xtool/ 或 ios/build/，统一定位
+IPA=$(find "$ROOT/ios" -name "*.ipa" -newer "$ROOT/ios/Package.swift" 2>/dev/null | head -1)
+[ -z "$IPA" ] && IPA=$(find "$ROOT/ios" -name "xingling.ipa" 2>/dev/null | head -1)
+echo "[ios-build] IPA: $IPA"

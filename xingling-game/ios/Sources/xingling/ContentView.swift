@@ -6,10 +6,6 @@ import WebKit
 struct ContentView: UIViewRepresentable {
     let url: URL
 
-    static func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
@@ -22,10 +18,4 @@ struct ContentView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        func webView(_ webView: WKWebView, didFinishNavigation navigation: WKNavigation!) {
-            // Game loaded
-        }
-    }
 }
