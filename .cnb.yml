@@ -1,4 +1,4 @@
-# CI: xingling (web + game, both Vite)
+# CI: xingling (web + game + harmony + ios)
 $:
   push:
     - name: xingling-web
@@ -27,6 +27,69 @@ $:
         - name: server check
           script: cd xingling-game/server && npm ci --registry=https://mirrors.cloud.tencent.com/npm/ && node --check relay.mjs
 
+    - name: harmony-build
+      runner:
+        cpus: 8
+      docker:
+        image: node:22
+      env:
+        # HarmonyOS commandline-tools 下载源（华为镜像）
+        CLT_URL: https://mirrors.huaweicloud.com/openharmony/toolchains/command-line-tools/command-line-tools-linux-6.1.1.300_20250101.zip
+        CLT_DIR: /opt/clt
+      stages:
+        - name: game build
+          script: |
+            cd xingling-game && npm ci --registry=https://mirrors.cloud.tencent.com/npm/ && npm run build
+        - name: install commandline-tools
+          script: |
+            mkdir -p $CLT_DIR
+            curl -fL "$CLT_URL" -o /tmp/clt.zip
+            unzip -q /tmp/clt.zip -d $CLT_DIR
+            ls $CLT_DIR
+            echo "CLT installed at $CLT_DIR"
+        - name: harmony hap
+          script: |
+            cd xingling-game
+            bash harmony/sync-dist.sh
+            export COMMANDLINE_TOOLS="$CLT_DIR/command-line-tools"
+            bash harmony/build.sh
+        - name: upload hap
+          script: |
+            HAP=$(find xingling-game/harmony/entry/build/default/outputs -name '*.hap' | head -1)
+            echo "HAP=$HAP"
+            echo "HARMONY_HAP=$HAP" >> $CNB_ARTIFACTS_PATH
+
+    - name: ios-build
+      runner:
+        cpus: 8
+      docker:
+        image: node:22
+      env:
+        # xtool AppImage 下载源；CI 容器需支持 FUSE，否则构建跳过
+        XTOOL_URL: https://github.com/xtool-org/xtool/releases/latest/download/xtool-x86_64.AppImage
+      stages:
+        - name: game build
+          script: |
+            cd xingling-game && npm ci --registry=https://mirrors.cloud.tencent.com/npm/ && npm run build
+        - name: install xtool
+          script: |
+            curl -fL "$XTOOL_URL" -o /tmp/xtool.AppImage
+            chmod +x /tmp/xtool.AppImage
+            /tmp/xtool.AppImage --version || echo "xtool 无法运行（FUSE 不可用），跳过实际构建"
+        - name: ios ipa
+          script: |
+            cd xingling-game
+            bash ios/sync-dist.sh
+            export XTOOL_BIN=/tmp/xtool.AppImage
+            if /tmp/xtool.AppImage auth status >/dev/null 2>&1; then
+              bash ios/build.sh
+              IPA=$(find xingling-game/ios -name '*.ipa' | head -1)
+              echo "IPA=$IPA"
+              echo "IOS_IPA=$IPA" >> $CNB_ARTIFACTS_PATH
+            else
+              echo "未配置 Apple 认证，跳过 IPA 构建"
+            fi
+
   tag_push:
     - name: release
       runner:
@@ -40,11 +103,23 @@ $:
         - name: build game
           script: |
             cd xingling-game && npm ci --registry=https://mirrors.cloud.tencent.com/npm/ && npm run build
+        - name: build harmony hap
+          script: |
+            CLT_URL=https://mirrors.huaweicloud.com/openharmony/toolchains/command-line-tools/command-line-tools-linux-6.1.1.300_20250101.zip
+            mkdir -p /opt/clt
+            curl -fL "$CLT_URL" -o /tmp/clt.zip && unzip -q /tmp/clt.zip -d /opt/clt
+            cd xingling-game
+            bash harmony/sync-dist.sh
+            export COMMANDLINE_TOOLS=/opt/clt/command-line-tools
+            bash harmony/build.sh
+            HAP=$(find harmony/entry/build/default/outputs -name '*.hap' | head -1)
+            cp "$HAP" dist/
         - name: attach to release
           script: |
             mkdir -p dist
-            ZIPN=xingling-web-$(git tag --points-at HEAD | head -1) python3 -c "import os, shutil; shutil.make_archive('dist/' + os.environ['ZIPN'], 'zip', 'xingling-web/dist')"
-            ZIPN=xingling-game-$(git tag --points-at HEAD | head -1) python3 -c "import os, shutil; shutil.make_archive('dist/' + os.environ['ZIPN'], 'zip', 'xingling-game/dist')"
+            TAG=$(git tag --points-at HEAD | head -1)
+            ZIPN=xingling-web-$TAG python3 -c "import os, shutil; shutil.make_archive('dist/' + os.environ['ZIPN'], 'zip', 'xingling-web/dist')"
+            ZIPN=xingling-game-$TAG python3 -c "import os, shutil; shutil.make_archive('dist/' + os.environ['ZIPN'], 'zip', 'xingling-game/dist')"
             python3 - <<'PYEOF'
             import json, os, glob, subprocess, urllib.request
             API = 'https://api.cnb.cool'

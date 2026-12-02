@@ -1,0 +1,15 @@
+# === 构建产物（由 sync-dist.sh / 构建工具生成，不入库）===
+harmony/entry/build/
+harmony/entry/src/main/resources/rawfile/
+harmony/oh_modules/
+harmony/.hvigor/
+harmony/entry/.hvigor/
+
+ios/Sources/xingling/dist/
+ios/build/
+
+# === 通用 ===
+node_modules/
+dist/
+*.log
+.DS_Store
