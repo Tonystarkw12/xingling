@@ -123,9 +123,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-      - name: Select SDK packages
-        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools'
       - name: Build game
         working-directory: xingling-game
         run: |
@@ -286,7 +287,7 @@ jobs:
       - name: Build HAP
         working-directory: xingling-game
         env:
-          COMMANDLINE_TOOLS: ${{ github.workspace }}/ohos-sdk/command-line-tools
+          COMMANDLINE_TOOLS: /home/runner/ohos-sdk/command-line-tools
         run: bash harmony/build.sh
       - name: Collect HAP
         shell: bash
