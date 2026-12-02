@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  VITE_WS_URL: ${{ vars.VITE_WS_URL || 'wss://xingling.201014.xyz/ws' }}
+  VITE_WS_URL: ${{ vars.VITE_WS_URL || 'wss://xingling-ws.201014.xyz/ws' }}
 
 jobs:
   desktop:
@@ -32,7 +32,7 @@ jobs:
             bundle: appimage
             artifact: xingling-0.1.2-linux-x86_64.AppImage
             output: '**/*.AppImage'
-          - os: macos-15-arm64
+          - os: macos-15
             name: macos-arm64
             bundle: dmg
             artifact: xingling-0.1.2-macos-arm64.dmg
@@ -185,6 +185,7 @@ jobs:
         working-directory: xingling-game/android-app
         run: ./gradlew assembleRelease
       - name: Collect APK
+        working-directory: xingling-game/android-app
         shell: bash
         run: |
           matches=()
@@ -206,7 +207,7 @@ jobs:
 
   ios:
     name: iOS (unsigned)
-    runs-on: macos-15-arm64
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -290,6 +291,7 @@ jobs:
           COMMANDLINE_TOOLS: /home/runner/ohos-sdk/command-line-tools
         run: bash harmony/build.sh
       - name: Collect HAP
+        working-directory: xingling-game
         shell: bash
         run: |
           matches=()
@@ -300,8 +302,8 @@ jobs:
             echo "Expected one HAP, found ${#matches[@]}" >&2
             exit 1
           fi
-          mkdir -p artifacts
-          cp "${matches[0]}" artifacts/xingling-0.1.2-harmony-unsigned.hap
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp "${matches[0]}" "$GITHUB_WORKSPACE/artifacts/xingling-0.1.2-harmony-unsigned.hap"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: harmony

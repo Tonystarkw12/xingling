@@ -92,7 +92,7 @@ macOS 未签名 / 未公证版本首次打开时，可能需要在「系统设�
 ### CI 与发布
 
 - **GitHub Actions**：`.github/workflows/clients.yml` 在推送 `master`、手动触发或推送 `v*` 标签时构建六端客户端。普通构建只上传 Actions Artifacts；只有 `v*` 标签推送在所有构建成功后创建 GitHub Release，并附带 `SHA256SUMS`。
-- **WebSocket 配置**：在 GitHub 仓库或 Environment 中设置 Variable `VITE_WS_URL`；未设置时使用 `wss://xingling.201014.xyz/ws`。
+- **WebSocket 配置**：在 GitHub 仓库或 Environment 中设置 Variable `VITE_WS_URL`；未设置时使用 `wss://xingling-ws.201014.xyz/ws`。
 - **CNB**：`.cnb.yml` 仅保留阅读站构建、游戏类型检查 / 构建和服务端语法检查，不再承担客户端发布。
 - **HarmonyOS SDK**：GitHub Actions 使用第三方 `ErBWs/ohos-sdk` 的 `6.1.1.280` 发布包（官方镜像当前不可用），`setup-ohos` 会依据发布包附带的 `.sha256` 清单校验下载内容。产物 `.hap` 未签名，仅用于开发验证。
 
