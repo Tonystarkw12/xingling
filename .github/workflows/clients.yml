@@ -250,6 +250,13 @@ jobs:
         working-directory: xingling-game/ios
         run: |
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          # Guard against an empty shell IPA: resources must be bundled.
+          min_bytes=$((50 * 1024 * 1024))
+          actual=$(stat -f%z build/xingling-unsigned.ipa)
+          if [ "$actual" -lt "$min_bytes" ]; then
+            echo "IPA is only ${actual} bytes — dist resources missing from bundle" >&2
+            exit 1
+          fi
           cp build/xingling-unsigned.ipa "$GITHUB_WORKSPACE/artifacts/xingling-0.1.2-ios-unsigned.ipa"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -18,12 +18,13 @@ targets:
     platform: iOS
     deploymentTarget: '17.0'
     sources:
+      # Swift sources compile; dist/ ships as bundle resources.
       - path: Sources/xingling
         excludes:
           - dist
-    resources:
       - path: Sources/xingling/dist
         buildPhase: resources
+        type: group
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tony.xingling
