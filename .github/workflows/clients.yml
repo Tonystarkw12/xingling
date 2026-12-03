@@ -234,7 +234,7 @@ jobs:
             -scheme xingling \
             -configuration Release \
             -archivePath build/xingling.xcarchive \
-            -destination 'generic/iOS Device' \
+            -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO
       - name: Package unsigned IPA
         working-directory: xingling-game/ios
